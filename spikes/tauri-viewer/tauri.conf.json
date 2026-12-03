@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "cullinator-spike-tauri",
+  "version": "0.0.0",
+  "identifier": "dev.cullinator.spike",
+  "build": { "frontendDist": "./ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Cullinator spike (Tauri)", "width": 1400, "height": 900 }],
+    "security": { "csp": null }
+  }
+}

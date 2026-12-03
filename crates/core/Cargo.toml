@@ -1,0 +1,27 @@
+[package]
+name = "cullinator-core"
+version = "0.1.0"
+edition = "2021"
+
+build = "build.rs"
+
+[dependencies]
+anyhow = "1"
+turbojpeg = "1.5"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+walkdir = "2"
+libc = "0.2"
+trash = "5"
+rayon = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+genai = "0.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+toml = "0.8"
+blake3 = "1"
+
+[dev-dependencies]
+tempfile = "3"
+turbojpeg = "1.5"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }

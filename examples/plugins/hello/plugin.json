@@ -1,0 +1,7 @@
+{
+  "name": "Hello plugin",
+  "version": "0.1.0",
+  "description": "Sample: one automation and one extra workflow step.",
+  "main": "main.js",
+  "kinds": ["automation", "module"]
+}

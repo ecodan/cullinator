@@ -1,0 +1,111 @@
+//! Cullinator desktop app: a window around the web UI, with the core running in-process.
+//! Usage: cullinator [folder]
+use cullinator_core::{Core, Request};
+use serde_json::Value;
+use std::sync::Arc;
+use tauri::http::{Response, StatusCode};
+use tauri::{Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
+
+/// Every core request from the UI. `async` keeps slow ones (opening a big folder) off the
+/// main thread.
+#[tauri::command(async)]
+fn api(core: tauri::State<'_, Arc<Core>>, request: Request) -> Result<Value, String> {
+    core.handle(request)
+}
+
+#[tauri::command(async)]
+fn pick_folder(app: tauri::AppHandle) -> Option<String> {
+    app.dialog().file().blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// Lets the UI report problems to the terminal the app was started from.
+#[tauri::command]
+fn ui_log(message: String) {
+    eprintln!("[ui] {message}");
+}
+
+fn content_type(path: &str) -> &'static str {
+    if path.ends_with(".js") {
+        "text/javascript; charset=utf-8"
+    } else if path.ends_with(".json") {
+        "application/json; charset=utf-8"
+    } else if path.ends_with(".css") {
+        "text/css; charset=utf-8"
+    } else {
+        "application/octet-stream"
+    }
+}
+
+/// `cull://localhost/img/<kind>/<id>[/<long>]` and `cull://localhost/plugin/<id>/<file>`.
+fn serve(core: &Core, path: &str) -> Result<(Vec<u8>, &'static str), String> {
+    let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
+    match parts.as_slice() {
+        ["img", kind, id, rest @ ..] => {
+            let id: u32 = id.parse().map_err(|_| "bad id".to_string())?;
+            let long: Option<u32> = rest.first().and_then(|s| s.parse().ok());
+            Ok((core.image(kind, id, long)?, "image/jpeg"))
+        }
+        ["plugin", id, rest @ ..] if !rest.is_empty() => {
+            let rel: String = rest.join("/");
+            Ok((core.plugin_file(id, &rel)?, content_type(&rel)))
+        }
+        _ => Err("not found".into()),
+    }
+}
+
+fn main() {
+    let core: Arc<Core> = Core::new();
+    if let Some(folder) = std::env::args().nth(1) {
+        match std::fs::canonicalize(&folder) {
+            Ok(abs) => {
+                if let Err(e) = core.handle(Request::OpenFolder { path: abs.to_string_lossy().into_owned() }) {
+                    eprintln!("cullinator: {e}");
+                }
+            }
+            Err(e) => eprintln!("cullinator: {folder}: {e}"),
+        }
+    }
+    let images: Arc<rayon::ThreadPool> = Arc::new(rayon::ThreadPoolBuilder::new().num_threads(6).build().expect("image thread pool"));
+    let protocol_core: Arc<Core> = core.clone();
+    let event_core: Arc<Core> = core.clone();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(core)
+        .register_asynchronous_uri_scheme_protocol("cull", move |_ctx, request, responder| {
+            let core: Arc<Core> = protocol_core.clone();
+            let path: String = request.uri().path().to_string();
+            images.spawn(move || {
+                let response = match serve(&core, &path) {
+                    Ok((bytes, ctype)) => Response::builder()
+                        .header("Content-Type", ctype)
+                        .header("Cache-Control", "private, max-age=3600")
+                        .header("Access-Control-Allow-Origin", "*")
+                        .body(bytes)
+                        .unwrap(),
+                    Err(e) => Response::builder()
+                        .status(StatusCode::NOT_FOUND)
+                        .header("Access-Control-Allow-Origin", "*")
+                        .body(e.into_bytes())
+                        .unwrap(),
+                };
+                responder.respond(response);
+            });
+        })
+        .invoke_handler(tauri::generate_handler![api, pick_folder, ui_log])
+        .setup(move |app| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_focus();
+            }
+            // Forward core events (progress, changed marks...) to the UI.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                for event in event_core.subscribe() {
+                    let _ = handle.emit("core-event", event);
+                }
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running Cullinator");
+}

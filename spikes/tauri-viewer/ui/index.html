@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cullinator spike (Tauri)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101010; color: #c8c8c8; font: 13px -apple-system, sans-serif; overflow: hidden; user-select: none; }
+  #grid { position: absolute; inset: 0 0 26px 0; overflow-y: auto; }
+  #spacer { position: relative; width: 100%; }
+  .tile { position: absolute; box-sizing: border-box; padding: 8px; }
+  .tile .box { width: 100%; height: 100%; background: #1c1c1c; border-radius: 3px; display: flex; align-items: center; justify-content: center; position: relative; outline: 2px solid transparent; }
+  .tile.cursor .box { outline-color: #5096ff; }
+  .tile.picked .box { box-shadow: inset 0 0 0 2px #f0b428; }
+  .tile img { max-width: calc(100% - 8px); max-height: calc(100% - 8px); }
+  .badge { position: absolute; left: 6px; top: 6px; font-size: 11px; color: #fff; padding: 2px 6px; border-radius: 4px; z-index: 2; }
+  .badge.keep { background: #28a046; } .badge.dump { background: #c83232; } .badge.skip { background: #787878; }
+  #viewer { position: absolute; inset: 0 0 26px 0; display: none; }
+  .pane { position: absolute; top: 0; bottom: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .pane img { max-width: calc(100% - 12px); max-height: calc(100% - 12px); will-change: transform; }
+  .pane img.placeholder { width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; }
+  .pane .name { position: absolute; left: 8px; bottom: 8px; color: #c8c8c8; }
+  #status { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; line-height: 26px; padding: 0 8px; background: #222; white-space: nowrap; overflow: hidden; }
+</style>
+</head>
+<body>
+<div id="grid"><div id="spacer"></div></div>
+<div id="viewer"></div>
+<div id="status"></div>
+<script src="main.js"></script>
+</body>
+</html>

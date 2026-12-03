@@ -1,0 +1,10 @@
+[package]
+name = "egui-viewer"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+spike-core = { path = "../../crates/spike-core" }
+eframe = "0.31"
+rayon = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
