@@ -211,4 +211,5 @@ Each of these was measured as a large slowdown when broken.
 - CR3 support hasn't been verified against a real sample file.
 - Which editors honour the XMP hand-off (orientation, crop, exposure) is still being checked.
   `edit::crop_to_sidecar_frame` is the identity until it is.
-- Builds are ad-hoc signed (no Developer ID). Only an Apple Silicon build is produced so far.
+- Builds are ad-hoc signed (no Developer ID). Releases are one universal build (Apple Silicon and Intel), made by `.github/workflows/release.yml` when a `v*` tag is pushed; the tag must match `version` in `tauri.conf.json`. Building the Intel half needs `nasm` (`brew install nasm`).
+- The repository uses SHA-256 object IDs. Tools that only understand SHA-1 repositories (and possibly `actions/checkout`) will not work with it; the workflow clones with plain `git`.

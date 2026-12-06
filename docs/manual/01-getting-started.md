@@ -3,7 +3,7 @@
 ## Requirements
 
 - macOS 13 (Ventura) or newer.
-- An Apple Silicon Mac (the published build is for Apple Silicon).
+- An Apple Silicon or Intel Mac (the published build runs on both).
 - Some features use macOS's own image technology: the **Contains** search (Apple Vision) and the tonal quick edits (exposure, highlights, shadows, temperature, tint; Core Image). On other systems those are unavailable. Everything else works without them.
 
 ## Installing

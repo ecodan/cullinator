@@ -110,7 +110,7 @@ No. See [chapter 1](01-getting-started.md).
 Cullinator writes standard `.xmp` files and does not depend on any editor. Which editors honour which fields has not been verified. See [chapter 7](07-sidecars.md).
 
 **Does it work on Windows or Intel Macs?**
-The published build is for Apple Silicon Macs with macOS 13 or newer.
+The published build runs on Apple Silicon and Intel Macs with macOS 13 or newer.
 
 **Is anything sent over the internet?**
 Only if you use the Assistant with Anthropic or OpenAI, and then only your messages and photo details, never the photos. See [chapter 6](06-assistant.md). The Contains search, import, culling and Organize are entirely local.

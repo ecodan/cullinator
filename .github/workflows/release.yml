@@ -1,0 +1,82 @@
+# Builds the macOS app (one universal build for Apple Silicon and Intel) and publishes it.
+# - Push a tag like v1.0.0 → builds and creates the GitHub release with the .dmg attached.
+#   The tag must match "version" in app/src-tauri/tauri.conf.json.
+# - Run manually (Actions → Release → Run workflow) → builds only; the .dmg is a workflow artifact.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      CI: "true" # also makes the dmg step skip Finder window styling, which fails without a GUI
+    steps:
+      # The repo uses SHA-256 object IDs; a plain clone detects that, actions/checkout may not.
+      - name: Clone
+        run: |
+          git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
+          git log -1 --format='%H %s'
+
+      - name: Check the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          app=$(python3 -c "import json;print(json.load(open('app/src-tauri/tauri.conf.json'))['version'])")
+          if [ "v${app}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match tauri.conf.json version ${app}"; exit 1
+          fi
+
+      - name: Tools
+        run: |
+          brew install nasm            # Intel half of the JPEG library's SIMD code
+          rustup show active-toolchain # installs the version pinned in rust-toolchain.toml
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install the Tauri bundler
+        run: cargo tauri --version 2>/dev/null || cargo install tauri-cli --version "^2" --locked
+
+      - name: Test
+        run: CULLINATOR_NO_ANALYSIS=1 cargo test -p cullinator-core -p cullinator-cli
+
+      - name: Build the app
+        working-directory: app/src-tauri
+        run: cargo tauri build --target universal-apple-darwin
+
+      - name: Collect
+        id: out
+        run: |
+          dmg=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          shasum -a 256 "$dmg" | sed 's#  .*/#  #' > "$dmg.sha256"
+          echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
+          cat "$dmg.sha256"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cullinator-dmg
+          path: |
+            ${{ steps.out.outputs.dmg }}
+            ${{ steps.out.outputs.dmg }}.sha256
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          **Install:** open the `.dmg` and drag Cullinator into Applications. It runs on Apple Silicon and Intel Macs with macOS 13 or later.
+
+          **First launch:** the app is not signed with an Apple Developer ID, so macOS will refuse to open it the first time. Open System Settings → Privacy & Security, scroll down and click **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Cullinator.app` in Terminal.
+
+          See the [user manual](https://github.com/${{ github.repository }}/blob/main/docs/manual/README.md).
+          EOF
+          gh release create "${GITHUB_REF_NAME}" "${{ steps.out.outputs.dmg }}" "${{ steps.out.outputs.dmg }}.sha256" \
+            --repo "${GITHUB_REPOSITORY}" --title "Cullinator ${GITHUB_REF_NAME#v}" --notes-file notes.md --generate-notes

@@ -27,7 +27,7 @@ CR3 has not yet been checked against a real sample file; reports are welcome.
 
 ## Install
 
-1. Download the latest `Cullinator_x.y.z_aarch64.dmg` from **Releases**.
+1. Download the latest `Cullinator_x.y.z_universal.dmg` from [Releases](https://github.com/ecodan/cullinator/releases).
 2. Open it and drag **Cullinator** into **Applications**.
 3. On first launch macOS will refuse to open it. The app isn't signed with an Apple
    Developer ID yet, so macOS can't confirm who made it. Open **System Settings → Privacy &
@@ -36,7 +36,7 @@ CR3 has not yet been checked against a real sample file; reports are welcome.
    xattr -dr com.apple.quarantine /Applications/Cullinator.app
    ```
 
-Requires macOS 13 or later. Current builds run on Apple Silicon only.
+Requires macOS 13 or later, on an Apple Silicon or Intel Mac.
 
 ## Use
 
