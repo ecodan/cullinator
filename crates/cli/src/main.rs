@@ -14,7 +14,7 @@ USAGE
   cull scan  <folder> [--json]
       Count the photos and marks in a folder (builds thumbnails and reads metadata).
   cull list  <folder> [--status all|unmarked|keep|dump|skip] [--min-score N]
-                      [--sort captured|name|score] [--json]
+                      [--sort captured|name|score] [--about <words>] [--json]
       List photos, one per line: mark, score, path.
   cull mark  <folder> (--keep | --dump | --skip | --clear) [--score N] <path>...
   cull mark  <folder> --score N <path>...
@@ -46,7 +46,7 @@ USAGE
   cull serve [folder] [--port 4173] [--ui <dir>]
       Serve the web UI on http://127.0.0.1:<port> (this computer only).
 
-Nothing here moves, deletes or modifies a photo file.";
+No command modifies a photo file. Only `organize` (and an applied Assistant proposal) moves or removes photos.";
 
 fn fail(message: &str) -> ! {
     eprintln!("cull: {message}");

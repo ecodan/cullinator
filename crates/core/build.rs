@@ -11,7 +11,7 @@ fn main() {
         let out: PathBuf = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join(name);
         let _ = std::fs::remove_file(&out);
         if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
-            let ok: bool = Command::new("swiftc").args(["-O", "-o"]).arg(&out).arg(src).status().map(|s| s.success()).unwrap_or(false);
+            let ok: bool = Command::new("swiftc").args(["-O", "-target", &swift_target(), "-o"]).arg(&out).arg(src).status().map(|s| s.success()).unwrap_or(false);
             if !ok {
                 println!("cargo:warning=swiftc failed on {src}; {what} will be unavailable");
             }
@@ -20,4 +20,14 @@ fn main() {
             std::fs::write(&out, b"").unwrap();
         }
     }
+}
+
+/// Build the helpers for the oldest macOS the app supports (tauri.conf.json `minimumSystemVersion`),
+/// not for the macOS of the machine building it.
+fn swift_target() -> String {
+    let arch: String = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("x86_64") => "x86_64".into(),
+        _ => "arm64".into(),
+    };
+    format!("{arch}-apple-macos13.0")
 }

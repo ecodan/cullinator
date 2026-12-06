@@ -62,7 +62,7 @@ func develop(_ req: [String: Any]) -> (Data?, String?) {
             f.neutralTemperature = t + Float(num(e, "temperature"))
             f.neutralTint = ti + Float(num(e, "tint"))
         }
-        if f.isHighlightRecoverySupported { f.isHighlightRecoveryEnabled = true }
+        if #available(macOS 26.0, *), f.isHighlightRecoverySupported { f.isHighlightRecoveryEnabled = true }
         guard let o = f.outputImage else { return (nil, "Core Image could not develop this photo") }
         img = o
     } else {

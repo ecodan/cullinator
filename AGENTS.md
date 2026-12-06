@@ -1,0 +1,217 @@
+# AGENTS.md
+
+Guidance for coding agents (and humans) working on Cullinator. Read it before changing anything;
+the rules near the end are the ones that are easy to break.
+
+## What this is
+Cullinator is a macOS photo-culling app for large raw shoots (Canon CR3/CR2, Nikon NEF, Sony
+ARW, JPEG). It has three tabs: **Import** (card → folder, with verified copies), **Cull**
+(grid, single, compare and superimpose views; keep/dump/skip marks and scores; quick edits)
+and **Organize** (file keepers by rules, remove dumps). It also has an optional AI
+**Assistant** and a `cull` CLI that exposes the same features.
+
+The guiding constraints:
+- **Speed first.** Browsing uses the camera's embedded JPEG preview and never decodes raw data.
+- **Never modify a photo file.**
+- **Stay editor-agnostic.** Anything handed to other editors goes in standard XMP sidecars.
+
+The design documents are the authority on behaviour. Read the relevant one before changing it:
+- `docs/superpowers/specs/2026-11-28-cullinator-design.md`: the whole app
+- `docs/superpowers/specs/2026-11-30-import-design.md`, and
+  `docs/superpowers/specs/2026-12-04-quick-edits-design.md`
+- `docs/superpowers/plans/*.md`: implementation plans, with the decisions taken along the way
+  (Organize's design lives in `plans/2026-11-30-organize.md`)
+- `docs/manual/`: the user manual. Update it whenever user-facing behaviour, a shortcut or a
+  CLI flag changes.
+
+## Commands
+Rust is pinned in `rust-toolchain.toml`. `swiftc` (Xcode Command Line Tools) builds two small
+helpers. There is no npm or bundler step: `app/ui` is plain ES modules.
+
+```sh
+cargo build --release                      # core, CLI (`cull`) and desktop app (`cullinator`)
+cargo test -p cullinator-core -p cullinator-cli
+cargo test -p cullinator-core --test core pending_files_are_flagged_and_recover   # one test
+./target/release/cullinator [folder]       # desktop app (Tauri). The UI is embedded at build time: rebuild after UI edits
+./target/release/cull serve [folder]       # same UI at http://127.0.0.1:4173/?token=... (URL printed), served from app/ui live
+./target/release/cull --help               # every CLI command
+node --check app/ui/<file>.js              # the only JS check; there is no JS test suite yet
+scripts/coverage.sh                        # line coverage per file (needs rustup's llvm-tools); `scripts/coverage.sh missed core/src/x.rs` lists uncovered lines
+cargo test -p cullinator-core --test ollama -- --ignored   # optional: the Assistant against a local Ollama model
+cd app/src-tauri && cargo tauri build      # .app and .dmg (needs `cargo install tauri-cli --version "^2"`)
+```
+
+**Isolate every experiment.**
+- `CULLINATOR_HOME=<dir>` redirects settings, plugins, cache and fallback state. Tests rely on
+  it; use it for any manual run so a real user's settings are untouched.
+- `CULLINATOR_NO_ANALYSIS=1` skips Apple Vision analysis.
+- `CULLINATOR_TRASH_DIR=<dir>` stands in for the Trash.
+- Work on copies of photos, never on someone's originals.
+- To test UI changes, use `cull serve` and a browser (for example Playwright). The desktop
+  window can't be automated from an agent.
+
+## Architecture
+The core owns all state and file access; front ends hold only a view.
+
+- **`crates/core`** (`cullinator-core`)
+  - `api.rs` is the single door: `Core::handle(Request) -> JSON`, `Core::image(kind, id, long)`,
+    and events via `subscribe()`.
+  - `shoot.rs` is one open folder: scan, the background thumbnail/metadata worker, marks,
+    queries.
+  - `preview.rs` extracts the camera's embedded JPEG, and `imaging.rs` sends it at the
+    requested size.
+  - State is SQLite in `state.rs`, stored at `<folder>/.cullinator/state.sqlite`, or under
+    Application Support when the folder is read-only or on a network volume.
+  - Other modules: `xmp.rs` (sidecars), `settings.rs`, `cache.rs` (thumbnail cache, safe to
+    delete), `paths.rs`, `exif.rs`, `media_time.rs` (capture time from EXIF, HEIC and
+    QuickTime), `plugins.rs`.
+- **`crates/cli`** (`cull`): the commands, plus `server.rs`, a small HTTP server that exposes
+  the same API.
+  - It only listens on this computer (loopback).
+  - It handles one request per connection.
+  - It checks the Host and Origin headers and needs a token that is new at each launch.
+- **`app/src-tauri`**: a thin shell. It has one `api` command, the `cull://` protocol for
+  images and plugins, event forwarding, and the native folder picker.
+- **`app/ui`**:
+  - `core/backend.js` is the only file that knows the transport (Tauri or HTTP).
+  - Everything else is registered through `core/registry.js` (modules, editors, automations)
+    and `core/actions.js` (named actions and the user keymap).
+  - The built-in screens in `modules/` use the same registration calls as plugins (see
+    `examples/plugins/hello`).
+
+### Feature areas
+
+**Assistant** (`crates/core/src/assistant/`)
+- Files:
+  - `llm.rs` is the only file that touches the `genai` crate.
+  - `tools.rs` holds the tools the model can call.
+  - `session.rs` runs the turn loop, proposals, and Apply/Undo.
+  - `config.rs` reads `agents.json` and `prompts/*.toml`.
+  - `memory.rs` holds what the Assistant remembers.
+- Proposals change nothing until `assistant_apply` runs, and no model tool can call it.
+- `moves.rs` moves photos whole-or-nothing, with Undo.
+- UI: `app/ui/modules/assistant/panel.js`.
+- To try it without a key, use `CULLINATOR_FAKE_MODEL=script.json` (see
+  `crates/cli/tests/cli.rs`) or a local Ollama model.
+
+**Import** (`crates/core/src/import/`)
+- Files:
+  - `scan.rs` reads a source once.
+  - `plan.rs` decides every name and conflict without writing anything.
+  - `run.rs` copies.
+  - `copy.rs` does the proven copy.
+  - `Jobs` in `mod.rs` runs scans and runs in the background.
+- UI: `modules/import/index.js`. CLI: `cull import`.
+- `CULLINATOR_TEST_CORRUPT=<file name>` flips one byte of that file's copy before it is read
+  back. Tests only.
+
+**Organize** (`crates/core/src/organize/`)
+- Files:
+  - `rules.rs` is the model: lanes, and, for a lane filed by rules, an ordered list of rules
+    and groups where the first match wins. Conditions are
+    `when`/`camera`/`file_type`/`stars`/`all`/`any`/`not`.
+  - `plan.rs` decides every destination without writing anything.
+  - `run.rs` moves and removes files.
+  - `Jobs` in `mod.rs` runs a plan in the background.
+- UI: `modules/organize/index.js`. CLI: `cull organize`.
+- The Assistant drafts rules with `filing_overview` and `set_filing_rules`. The latter only
+  puts rules on the screen, via the `organize_rules` event.
+- `CULLINATOR_TEST_CROSS=1` forces the copy-and-prove path that moves across disks use.
+
+**Quick edits**
+- Files:
+  - `edit.rs` is the model and the geometry. Edits are rotate, straighten, crop, exposure,
+    highlights, shadows, and temperature/tint as offsets from the camera's own values. A
+    `Partial` is a change: absolute values, or relative `_by` values.
+  - `editing.rs` (`impl Shoot`) handles drafts, saving, undo, and drawing edited photos.
+  - `develop.rs` talks to the long-lived Core Image helper, `helper/develop.swift`.
+- How a photo is drawn:
+  - Unedited photos take the plain embedded-preview path.
+  - Edits that only change geometry are drawn in Rust on the embedded preview.
+  - Any tonal edit goes through the helper. If Core Image can't develop the file, it falls
+    back to drawing the geometry and reports why.
+- Edits live in the `edits` table. Image URLs carry `&e=<edit_version>`.
+- UI: `modules/cull/edits.js` and `crop.js`. CLI: `cull edit`.
+
+**Local recognition** (`analysis.rs`)
+- An embedded Swift helper (`helper/vision.swift`) runs Apple Vision on cached thumbnails.
+- Results live in the `analysis` table. They power "Contains" in the UI and `cull list --about`.
+
+**Swift helpers**
+- `crates/core/build.rs` compiles them with `swiftc`, targeting the oldest supported macOS
+  (13).
+- If `swiftc` is missing, it builds empty helpers and the feature reports itself unavailable.
+  Guard any newer API with `#available`.
+
+## Conventions
+
+**Rust**
+- Annotate types on `let` bindings and in every function signature.
+- Keep imports at the top of the file.
+- Use `anyhow::Result` and add context to errors (`.with_context(|| ...)`).
+- Write doc comments that say why, not what.
+- Tests:
+  - `crates/core/tests/*.rs` and `crates/cli/tests/cli.rs` are integration tests.
+  - Unit tests sit in `#[cfg(test)] mod tests` next to the code.
+  - Integration tests that open a shoot take the `isolated()` guard. It gives a private
+    `CULLINATOR_HOME` and runs those tests one at a time.
+  - Synthetic raws come from `make_raw`/`make_jpeg`. Don't commit real camera files.
+  - A behaviour change or bug fix starts with a failing test.
+
+**UI (`app/ui`)**
+- Write no user-facing text in code. Use `t('key')` and add the key to `locales/en.json`.
+- Write no colour values in code. Use the theme tokens in `styles.css`.
+- Write no key checks such as `e.key === 'x'`. Register a named action with default keys and
+  a `views` scope, so users can rebind it and conflicts are detected.
+- Talk to the core only through `core/backend.js` (`call`, `imageUrl`). Other modules must
+  not use `fetch` or Tauri directly.
+- Register new screens and editors through `core/registry.js`, as a plugin would.
+- Restyle grid tiles on cursor moves; never rebuild them (rebuilding breaks double-click).
+- In compare and superimpose, stepping or switching the highlighted photo emits `cursor`,
+  not `view` (`view` resets zoom).
+
+**Performance**
+- Read files with positioned reads, not memory mapping.
+- Encode images in memory before writing them.
+- Never send a whole embedded preview to the UI except for `full` (100% zoom).
+
+Each of these was measured as a large slowdown when broken.
+
+## Rules that are easy to break
+- **Photos are never modified.**
+  - Cullinator writes only its own state database, the thumbnail cache, and `.xmp` sidecars.
+  - In a sidecar, it changes only its own fields, and only when its own value changed.
+  - Star ratings go in sidecars when the `write_sidecars` setting is on. So do quick edits'
+    orientation, crop, angle and exposure.
+  - Keep, skip and dump marks, white balance, highlights and shadows never go in sidecars.
+- **Stay editor-agnostic.** Use standard XMP fields only. Nothing specific to one editor
+  goes in the core or the UI.
+- **Import** never writes to the source. It never replaces a destination file unless the user
+  chose Overwrite; otherwise it renames exclusively. It reports a file imported only after an
+  uncached read-back hash matches. It takes a lock per destination.
+  - There is no long-term import record. Duplicates are found by comparing with what is in
+    the destination now: the same name, or the same size and hash under any name.
+- **Organize** has four lanes, one per mark (keep, dump, skip, unmarked). Each lane has one
+  action: `folder`, `rules`, `trash`, `delete` or `leave`.
+  - Defaults: keepers move to a folder the user must choose (until then they stay), dumps go
+    to the Trash, and the rest stay.
+  - A lane's folder may be a bare name, meaning a folder beside the open one. It is never
+    inside the open folder.
+  - Nothing runs without the confirmed plan. `organize_run` is refused if the counts changed
+    since.
+  - It never replaces a different file unless the user chose Replace.
+  - A move uses an exclusive rename, or across disks a copy that is read back and compared
+    before the original goes (`import::copy::move_verified`).
+  - Every file sharing a photo's name travels with it (`Shoot::files_of`).
+  - A photo that leaves keeps its mark and edit in the move record, so Undo restores both.
+- **The Assistant only proposes.** On the Organize screen it isn't offered `propose_move`, and
+  it can't choose delete.
+- **Tests never touch the real Trash, real settings or real photos.**
+- `crates/spike-core` and `spikes/` are throwaway prototypes, kept for reference and not
+  built by default.
+
+## Status and known gaps
+- CR3 support hasn't been verified against a real sample file.
+- Which editors honour the XMP hand-off (orientation, crop, exposure) is still being checked.
+  `edit::crop_to_sidecar_frame` is the identity until it is.
+- Builds are ad-hoc signed (no Developer ID). Only an Apple Silicon build is produced so far.

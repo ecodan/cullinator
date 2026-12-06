@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/core", "crates/cli", "app/src-tauri", "crates/spike-core", "spikes/egui-viewer", "spikes/tauri-viewer"]
-default-members = ["crates/core", "crates/cli", "app/src-tauri", "app/src-tauri"]
+default-members = ["crates/core", "crates/cli", "app/src-tauri"]
 
 [profile.release]
 opt-level = 3
