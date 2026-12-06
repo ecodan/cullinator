@@ -85,26 +85,8 @@ pub fn available() -> bool {
     !HELPER.is_empty()
 }
 
-/// Write the embedded helper beside our settings (once per build) and return its path.
 fn helper_path() -> Option<PathBuf> {
-    if !available() {
-        return None;
-    }
-    let dir: PathBuf = paths::support_dir().join("bin");
-    let exe: PathBuf = dir.join(format!("cullinator-vision-{:016x}", paths::stable_hash(&[HELPER])));
-    if exe.exists() {
-        return Some(exe);
-    }
-    std::fs::create_dir_all(&dir).ok()?;
-    let tmp: PathBuf = exe.with_extension("tmp");
-    std::fs::write(&tmp, HELPER).ok()?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).ok()?;
-    }
-    std::fs::rename(&tmp, &exe).ok()?;
-    Some(exe)
+    paths::install_helper("cullinator-vision", HELPER)
 }
 
 /// Analyze `(key, image path)` pairs. Returns `(key, result)` for each one that came back.

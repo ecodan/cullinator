@@ -31,6 +31,9 @@ pub enum Event {
     OrganizeRules { rules: serde_json::Value, options: serde_json::Value },
     OrganizeDone { outcome: Option<serde_json::Value>, error: Option<String> },
     MarksChanged { ids: Vec<u32> },
+    /// Photos' quick edits (or drafts) changed; image URLs should carry the new `version`.
+    /// `draft`: only shown, not saved (front ends need not re-read the photo list).
+    Edited { ids: Vec<u32>, version: u32, draft: bool },
     SettingsChanged,
 }
 

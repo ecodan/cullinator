@@ -19,6 +19,11 @@ USAGE
   cull mark  <folder> (--keep | --dump | --skip | --clear) [--score N] <path>...
   cull mark  <folder> --score N <path>...
       Mark photos. Paths are relative to the folder, as printed by `cull list`.
+  cull edit  <folder> <path>... [--rotate 90|-90|180] [--exposure ±EV] [--crop l,t,r,b] [--angle deg] [--reset]
+  cull edit  <folder> <path> --show [--json]
+      Quick edits (non-destructive). --rotate and --exposure add to the current edit; --crop
+      (0..1 fractions of the picture) and --angle (straighten, -45..45) replace it.
+      Orientation, crop, angle and exposure are written to the .xmp sidecar for other editors.
   cull organize <folder> --rules <file.json> [--root <archive>] [--on-conflict skip|keep-both|overwrite]
               [--dumps trash|permanent|leave|folder] [--dumps-folder <path>] [--text <words for {text}>] [--dry-run] [--json]
       File photos marked keep into the archive by rules; remove dumps. Skip and unmarked stay.
@@ -54,7 +59,7 @@ struct Args {
 }
 
 /// Flags that take a value; everything else starting with `--` is a switch.
-const VALUE_FLAGS: [&str; 22] = ["--dumps-folder", "--about", "--status", "--min-score", "--sort", "--score", "--port", "--ui", "--to", "--also", "--pattern", "--subfolder", "--text", "--rules", "--root", "--dumps", "--on-conflict", "--shift", "--creator", "--rights", "--description", "--keyword"];
+const VALUE_FLAGS: [&str; 26] = ["--rotate", "--exposure", "--crop", "--angle", "--dumps-folder", "--about", "--status", "--min-score", "--sort", "--score", "--port", "--ui", "--to", "--also", "--pattern", "--subfolder", "--text", "--rules", "--root", "--dumps", "--on-conflict", "--shift", "--creator", "--rights", "--description", "--keyword"];
 
 fn parse(args: Vec<String>) -> Args {
     let mut out: Args = Args { positional: Vec::new(), flags: Vec::new() };
@@ -216,6 +221,7 @@ fn main() {
             }
             println!("updated {} photo{}", ids.len(), if ids.len() == 1 { "" } else { "s" });
         }
+        "edit" => edit(&core, &args),
         "import" => import(&core, &args),
         "organize" => organize(&core, &args),
         "ask" => {
@@ -467,4 +473,79 @@ fn import(core: &Arc<Core>, args: &Args) {
     }
     let failed: bool = outcome["main"]["failed"].as_array().map(|a| !a.is_empty()).unwrap_or(false) || outcome["also"]["failed"].as_array().map(|a| !a.is_empty()).unwrap_or(false);
     std::process::exit(if failed { 1 } else { 0 });
+}
+
+fn float(args: &Args, flag: &str) -> Option<f32> {
+    args.value(flag).map(|v| v.parse::<f32>().ok().filter(|f| f.is_finite()).unwrap_or_else(|| fail(&format!("{flag} needs a number, got {v}"))))
+}
+
+fn edit(core: &Arc<Core>, args: &Args) {
+    let folder: &String = args.positional.first().unwrap_or_else(|| fail("edit needs a folder"));
+    let paths: &[String] = &args.positional[1..];
+    if paths.is_empty() {
+        fail("edit needs at least one photo path");
+    }
+    open(core, folder);
+    let items: Value = call(core, Request::List)["items"].clone();
+    let ids: Vec<u32> = paths
+        .iter()
+        .map(|p| match items.as_array().unwrap().iter().find(|i| i["rel_path"] == p.as_str()) {
+            Some(i) => i["id"].as_u64().unwrap() as u32,
+            None => fail(&format!("no photo at {p} (paths are relative to the folder)")),
+        })
+        .collect();
+    if args.has("--show") {
+        let v: Value = call(core, Request::EditGet { id: ids[0] });
+        if args.has("--json") {
+            println!("{}", serde_json::to_string(&v).unwrap());
+        } else {
+            let e: &Value = &v["edit"];
+            let crop: String = match e["crop"].as_object() {
+                Some(c) => format!("{:.3},{:.3},{:.3},{:.3}", c["left"].as_f64().unwrap_or(0.0), c["top"].as_f64().unwrap_or(0.0), c["right"].as_f64().unwrap_or(1.0), c["bottom"].as_f64().unwrap_or(1.0)),
+                None => "none".into(),
+            };
+            let f = |k: &str| e[k].as_f64().unwrap_or(0.0);
+            println!("rotate {}  angle {:.2}  crop {crop}  exposure {:+.2}  highlights {}  shadows {}  temperature {:+}  tint {:+}", e["rotate"], f("angle"), f("exposure"), f("highlights"), f("shadows"), f("temperature"), f("tint"));
+            if v["tone"]["ok"] == false {
+                println!("tonal edits unavailable: {}", v["tone"]["reason"].as_str().unwrap_or(""));
+            }
+        }
+        return;
+    }
+    let result: Value = if args.has("--reset") {
+        call(core, Request::EditReset { ids: ids.clone() })
+    } else {
+        let mut change: serde_json::Map<String, Value> = serde_json::Map::new();
+        if let Some(r) = args.value("--rotate") {
+            let turns: i32 = match r {
+                "90" | "+90" => 1,
+                "-90" | "270" => -1,
+                "180" | "-180" => 2,
+                _ => fail("--rotate must be 90, -90 or 180"),
+            };
+            change.insert("rotate_by".into(), json!(turns));
+        }
+        if let Some(x) = float(args, "--exposure") {
+            change.insert("exposure_by".into(), json!(x));
+        }
+        if let Some(a) = float(args, "--angle") {
+            change.insert("angle".into(), json!(a));
+        }
+        if let Some(c) = args.value("--crop") {
+            let v: Vec<f32> = c.split(',').map(|x| x.trim().parse::<f32>().unwrap_or_else(|_| fail("--crop needs four numbers: left,top,right,bottom"))).collect();
+            if v.len() != 4 {
+                fail("--crop needs four numbers: left,top,right,bottom");
+            }
+            change.insert("crop".into(), json!({ "left": v[0], "top": v[1], "right": v[2], "bottom": v[3] }));
+        }
+        if change.is_empty() {
+            fail("edit needs --rotate, --exposure, --crop, --angle, --reset or --show");
+        }
+        let change = serde_json::from_value(Value::Object(change)).unwrap_or_else(|e| fail(&format!("{e}")));
+        call(core, Request::EditSet { ids: ids.clone(), change, draft: false })
+    };
+    for w in result["warnings"].as_array().cloned().unwrap_or_default() {
+        eprintln!("warning: {}", w.as_str().unwrap_or(""));
+    }
+    println!("edited {} photo{}", ids.len(), if ids.len() == 1 { "" } else { "s" });
 }

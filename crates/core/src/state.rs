@@ -1,6 +1,7 @@
 //! Per-shoot SQLite file: marks, scores and cached metadata, keyed by path relative to the
 //! shoot root so the folder can be moved or renamed.
 use crate::analysis::Analysis;
+use crate::edit::Edit;
 use crate::model::{Mark, Meta};
 use crate::paths;
 use anyhow::{Context, Result};
@@ -21,6 +22,7 @@ CREATE TABLE IF NOT EXISTS proposals (id INTEGER PRIMARY KEY AUTOINCREMENT, json
 CREATE TABLE IF NOT EXISTS last_import (rel_path TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS hidden (rel_path TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS analysis (rel_path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, json TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS edits (rel_path TEXT PRIMARY KEY, json TEXT NOT NULL, updated INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS meta_v2 (rel_path TEXT PRIMARY KEY, size INTEGER NOT NULL, mtime INTEGER NOT NULL, json TEXT NOT NULL);
 ";
 
@@ -33,7 +35,8 @@ impl StateDb {
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         conn.execute_batch(SCHEMA)?;
         // Added 2026-12-02: the mark a photo had when it left the folder, so Undo can give it back.
-        for column in ["mark TEXT", "score INTEGER"] {
+        // Added 2026-12-05: the edit a photo had when it left.
+        for column in ["mark TEXT", "score INTEGER", "edit TEXT"] {
             let _ = conn.execute(&format!("ALTER TABLE moves ADD COLUMN {column}"), []);
         }
         Ok(Self { conn, location: path.to_path_buf() })
@@ -175,6 +178,30 @@ impl StateDb {
     }
 
     /// Store a new proposal (its id is assigned here and returned) or update an existing one.
+    pub fn load_edits(&self) -> Result<HashMap<String, Edit>> {
+        let mut stmt = self.conn.prepare("SELECT rel_path, json FROM edits")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        Ok(rows.filter_map(|r| r.ok()).filter_map(|(k, j)| Some((k, serde_json::from_str::<Edit>(&j).ok()?))).collect())
+    }
+
+    /// Save or remove edits; `None` or an unedited `Edit` removes the row.
+    pub fn set_edits(&mut self, rows: &[(String, Option<Edit>)]) -> Result<()> {
+        let now: i64 = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let tx = self.conn.transaction()?;
+        for (rel, e) in rows {
+            match e.as_ref().filter(|e| !e.is_default()) {
+                Some(e) => {
+                    tx.execute("INSERT OR REPLACE INTO edits (rel_path, json, updated) VALUES (?1, ?2, ?3)", params![rel, serde_json::to_string(e)?, now])?;
+                }
+                None => {
+                    tx.execute("DELETE FROM edits WHERE rel_path = ?1", params![rel])?;
+                }
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn save_proposal(&mut self, id: Option<i64>, json: &str) -> Result<i64> {
         match id {
             Some(id) => {
@@ -213,7 +240,7 @@ impl StateDb {
         if to_rel.is_none() {
             // The photo leaves the folder and its mark row goes: keep the mark with the move.
             tx.execute(
-                "UPDATE moves SET mark = (SELECT mark FROM marks WHERE rel_path = ?2), score = (SELECT score FROM marks WHERE rel_path = ?2) WHERE batch = ?1 AND from_rel = ?2 AND undone = 0",
+                "UPDATE moves SET mark = (SELECT mark FROM marks WHERE rel_path = ?2), score = (SELECT score FROM marks WHERE rel_path = ?2), edit = (SELECT json FROM edits WHERE rel_path = ?2) WHERE batch = ?1 AND from_rel = ?2 AND undone = 0",
                 params![batch, from_rel],
             )?;
         }
@@ -229,10 +256,15 @@ impl StateDb {
         Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
-    /// Returns the mark and stars given back to photos that had left the folder.
-    pub fn finish_undo(&mut self, batch: i64, pairs: &[(String, Option<String>)]) -> Result<Vec<(String, Mark, u8)>> {
+    /// Returns the mark and stars, and the edits, given back to photos that had left the folder.
+    pub fn finish_undo(&mut self, batch: i64, pairs: &[(String, Option<String>)]) -> Result<(Vec<(String, Mark, u8)>, Vec<(String, Edit)>)> {
         let mut back: Vec<(String, Mark, u8)> = Vec::new();
+        let mut edits: Vec<(String, Edit)> = Vec::new();
         for (from_rel, _) in pairs.iter().filter(|p| p.1.is_none()) {
+            let json: Option<String> = self.conn.query_row("SELECT edit FROM moves WHERE batch = ?1 AND from_rel = ?2 AND undone = 0", params![batch, from_rel], |r| r.get(0)).ok().flatten();
+            if let Some(e) = json.and_then(|j| serde_json::from_str::<Edit>(&j).ok()) {
+                edits.push((from_rel.clone(), e));
+            }
             let row: Option<(Option<String>, Option<i64>)> = self.conn.query_row("SELECT mark, score FROM moves WHERE batch = ?1 AND from_rel = ?2 AND undone = 0", params![batch, from_rel], |r| Ok((r.get(0)?, r.get(1)?))).ok();
             if let Some((Some(mark), score)) = row {
                 back.push((from_rel.clone(), Mark::parse(&mark).unwrap_or(Mark::None), score.unwrap_or(0).clamp(0, 5) as u8));
@@ -240,6 +272,10 @@ impl StateDb {
         }
         if !back.is_empty() {
             self.set_marks(&back)?;
+        }
+        if !edits.is_empty() {
+            let rows: Vec<(String, Option<Edit>)> = edits.iter().map(|(r, e)| (r.clone(), Some(e.clone()))).collect();
+            self.set_edits(&rows)?;
         }
         let tx = self.conn.transaction()?;
         tx.execute("UPDATE moves SET undone = 1 WHERE batch = ?1", params![batch])?;
@@ -250,12 +286,12 @@ impl StateDb {
             }
         }
         tx.commit()?;
-        Ok(back)
+        Ok((back, edits))
     }
 }
 
 fn rekey(tx: &rusqlite::Transaction, from: &str, to: Option<&str>) -> Result<()> {
-    for table in ["marks", "meta_v2", "analysis", "hidden"] {
+    for table in ["marks", "meta_v2", "analysis", "hidden", "edits"] {
         match to {
             Some(to) => {
                 tx.execute(&format!("DELETE FROM {table} WHERE rel_path = ?1"), params![to])?;
@@ -267,4 +303,37 @@ fn rekey(tx: &rusqlite::Transaction, from: &str, to: Option<&str>) -> Result<()>
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::edit::Edit;
+
+    #[test]
+    fn edits_follow_moves_and_undo() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = StateDb::open_at(&dir.path().join("s.sqlite")).unwrap();
+        let e = Edit { rotate: 90, exposure: 0.5, ..Edit::default() };
+        db.set_edits(&[("a.nef".into(), Some(e.clone()))]).unwrap();
+        assert_eq!(db.load_edits().unwrap().get("a.nef"), Some(&e));
+
+        // Inside the folder the row is re-keyed.
+        let files = vec![(dir.path().join("a.nef"), dir.path().join("sub/a.nef"))];
+        db.record_move(1, &files, "a.nef", Some("sub/a.nef")).unwrap();
+        let all = db.load_edits().unwrap();
+        assert!(all.get("a.nef").is_none() && all.get("sub/a.nef") == Some(&e));
+
+        // Leaving the folder takes the row with the move; Undo brings it back.
+        let out = vec![(dir.path().join("sub/a.nef"), dir.path().join("elsewhere/a.nef"))];
+        db.record_move(2, &out, "sub/a.nef", None).unwrap();
+        assert!(db.load_edits().unwrap().is_empty());
+        let (_marks, edits) = db.finish_undo(2, &[("sub/a.nef".into(), None)]).unwrap();
+        assert_eq!(edits, vec![("sub/a.nef".to_string(), e.clone())]);
+        assert_eq!(db.load_edits().unwrap().get("sub/a.nef"), Some(&e));
+
+        // A default edit (or none) removes the row.
+        db.set_edits(&[("sub/a.nef".into(), Some(Edit::default())), ("x".into(), None)]).unwrap();
+        assert!(db.load_edits().unwrap().is_empty());
+    }
 }

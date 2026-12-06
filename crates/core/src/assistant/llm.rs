@@ -4,8 +4,8 @@
 use super::config::Agent;
 use anyhow::{anyhow, Result};
 use genai::chat::{ChatMessage, ChatOptions, ChatRequest, Tool, ToolCall, ToolResponse};
-use genai::resolver::{AuthData, AuthResolver};
-use genai::{Client, ModelIden};
+use genai::resolver::{AuthData, AuthResolver, Endpoint, ServiceTargetResolver};
+use genai::{Client, ModelIden, ServiceTarget};
 use serde_json::Value;
 
 #[derive(Clone, Debug)]
@@ -52,7 +52,16 @@ impl GenaiModel {
         let auth = AuthResolver::from_resolver_fn(move |_: ModelIden| -> Result<Option<AuthData>, genai::resolver::Error> {
             Ok(key.clone().map(AuthData::from_single))
         });
-        let client: Client = Client::builder().with_auth_resolver(auth).build()?;
+        let mut builder = Client::builder().with_auth_resolver(auth);
+        if let Some(url) = agent.base_url.clone() {
+            // genai joins paths onto the endpoint, so it must end with a slash.
+            let url: String = if url.ends_with('/') { url } else { format!("{url}/") };
+            builder = builder.with_service_target_resolver(ServiceTargetResolver::from_resolver_fn(move |mut t: ServiceTarget| -> Result<ServiceTarget, genai::resolver::Error> {
+                t.endpoint = Endpoint::from_owned(url.clone());
+                Ok(t)
+            }));
+        }
+        let client: Client = builder.build()?;
         let mut options: ChatOptions = ChatOptions::default();
         if let Some(t) = agent.temperature {
             options = options.with_temperature(t);

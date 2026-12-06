@@ -79,6 +79,15 @@ pub struct Item {
     /// Moved out of the shoot. The entry stays so other photos keep their ids.
     pub gone: bool,
     pub meta: Option<Meta>,
+    /// The saved quick edit (absent when unedited).
+    #[serde(default, skip_serializing_if = "crate::edit::Edit::is_default")]
+    pub edit: crate::edit::Edit,
+    /// The photo has a saved edit or a draft on screen.
+    #[serde(default)]
+    pub edited: bool,
+    /// Changes whenever the photo's edit (or draft) does; image URLs carry it.
+    #[serde(default)]
+    pub edit_version: u32,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

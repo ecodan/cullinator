@@ -187,3 +187,144 @@ fn cull_import_dry_run_writes_nothing_and_a_real_run_imports_then_adds_nothing()
     let out = cull(home.path(), &["import", s, "--to", s]);
     assert!(!out.status.success() && text(&out).contains("inside one another"), "{}", text(&out));
 }
+
+fn cull_env(home: &Path, env: &[(&str, &Path)], args: &[&str]) -> Output {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_cull"));
+    c.env("CULLINATOR_HOME", home).env("CULLINATOR_NO_ANALYSIS", "1");
+    for (k, v) in env {
+        c.env(k, v);
+    }
+    c.args(args).output().unwrap()
+}
+
+#[test]
+fn cull_organize_plans_then_files_keepers_and_trashes_dumps() {
+    let home = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("shoot");
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in ["a.jpg", "b.jpg", "c.jpg"] {
+        let mut bytes: Vec<u8> = make_jpeg();
+        bytes.push(name.as_bytes()[0]);
+        std::fs::write(dir.join(name), bytes).unwrap();
+    }
+    let folder: &str = dir.to_str().unwrap();
+    let run = |args: &[&str]| cull_env(home.path(), &[("CULLINATOR_TRASH_DIR", &root.path().join("trash"))], args);
+    assert!(run(&["mark", folder, "--keep", "a.jpg"]).status.success());
+    assert!(run(&["mark", folder, "--dump", "b.jpg"]).status.success());
+    let kept = root.path().join("kept");
+    let lanes = root.path().join("lanes.json");
+    std::fs::write(&lanes, format!(r#"{{"lanes": {{"keep": {{"action": "folder", "folder": "{}"}}, "dump": {{"action": "trash"}}}}}}"#, kept.display())).unwrap();
+    let lanes: &str = lanes.to_str().unwrap();
+
+    // Wrong or missing options are refused before anything is read.
+    for (args, want) in [
+        (vec!["organize", folder], "organize needs --rules"),
+        (vec!["organize"], "organize needs the folder"),
+        (vec!["organize", folder, "--rules", lanes, "--dumps", "shred"], "--dumps must be"),
+        (vec!["organize", folder, "--rules", lanes, "--on-conflict", "maybe"], "--on-conflict must be"),
+        (vec!["organize", folder, "--rules", "/no/such.json"], "/no/such.json"),
+    ] {
+        let out = run(&args);
+        assert!(!out.status.success() && text(&out).contains(want), "{args:?}: {}", text(&out));
+    }
+    // Old shape without a folder to file into: refused with a reason.
+    let old = root.path().join("old.json");
+    std::fs::write(&old, r#"[{"name": "all", "folder": "{year}"}]"#).unwrap();
+    let out = run(&["organize", folder, "--rules", old.to_str().unwrap(), "--dumps", "leave", "--dry-run"]);
+    assert!(!out.status.success() && text(&out).contains("problem:"), "{}", text(&out));
+
+    let dry = run(&["organize", folder, "--rules", lanes, "--dry-run"]);
+    assert!(dry.status.success() && text(&dry).contains("1 to file") && text(&dry).contains("1 dumps"), "{}", text(&dry));
+    let json_dry = run(&["organize", folder, "--rules", lanes, "--dry-run", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&json_dry.stdout).unwrap();
+    assert_eq!((v["plan"]["to_file"].as_u64(), v["plan"]["left"].as_u64()), (Some(1), Some(1)));
+    assert!(dir.join("a.jpg").exists() && !kept.exists(), "a dry run moves nothing");
+
+    let out = run(&["organize", folder, "--rules", lanes]);
+    assert!(out.status.success() && text(&out).contains("filed 1"), "{}", text(&out));
+    assert!(kept.join("a.jpg").exists() && root.path().join("trash/b.jpg").exists() && dir.join("c.jpg").exists());
+    let again = run(&["organize", folder, "--rules", lanes, "--json"]);
+    assert!(again.status.success(), "{}", text(&again));
+}
+
+#[test]
+fn the_other_commands_help_and_refuse_in_words() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.jpg"), make_jpeg()).unwrap();
+    let folder: &str = dir.path().to_str().unwrap();
+    let run = |args: &[&str]| cull_env(home.path(), &[], args);
+    assert!(text(&run(&[])).contains("cull organize"), "no arguments prints the help");
+    for (args, want) in [
+        (vec!["frobnicate"], "unknown command frobnicate"),
+        (vec!["mark", folder], "at least one photo path"),
+        (vec!["mark", folder, "--keep", "--dump", "a.jpg"], "use only one of"),
+        (vec!["mark", folder, "--score", "9", "a.jpg"], "--score must be 0 to 5"),
+        (vec!["list", folder, "--status", "maybe"], "--status must be"),
+        (vec!["ask", folder], "ask needs a request"),
+        (vec!["assistant", "forget"], "usage: cull assistant memory"),
+        (vec!["serve", "--ui", "/no/such/ui"], "no web UI found"),
+        (vec!["import", folder], "import needs --to"),
+        (vec!["import", folder, "--to", folder, "--on-conflict", "maybe"], "--on-conflict must be"),
+        (vec!["import", folder, "--to", folder, "--shift", "nikon"], "--shift needs"),
+    ] {
+        let out = run(&args);
+        assert!(!out.status.success() && text(&out).contains(want), "{args:?}: {}", text(&out));
+    }
+    let scan: serde_json::Value = serde_json::from_slice(&run(&["scan", folder, "--json"]).stdout).unwrap();
+    assert_eq!(scan["counts"]["all"], 1);
+    assert!(run(&["mark", folder, "--score", "3", "a.jpg"]).status.success());
+    assert!(run(&["mark", folder, "--clear", "a.jpg"]).status.success());
+    let listed = run(&["list", folder, "--json", "--min-score", "3"]);
+    assert!(String::from_utf8_lossy(&listed.stdout).contains("a.jpg"), "{}", text(&listed));
+    assert!(text(&run(&["assistant", "memory", "add", "Prefers", "seasons"])).contains("remembered: Prefers seasons"));
+    assert!(text(&run(&["assistant", "memory", "list"])).contains("Prefers seasons"));
+    assert!(text(&run(&["assistant", "memory", "forget", "99"])).contains("no such entry"));
+}
+
+#[test]
+fn cull_import_shifts_names_and_prints_a_readable_plan() {
+    let home = tempfile::tempdir().unwrap();
+    let src = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    std::fs::write(src.path().join("a.jpg"), make_jpeg()).unwrap();
+    let (s, d): (&str, &str) = (src.path().to_str().unwrap(), dest.path().to_str().unwrap());
+    let args = ["import", s, "--to", d, "--pattern", "{date}_{seq}", "--shift", "cam=+01:00:00", "--creator", "Dan", "--keyword", "test", "--no-other"];
+    let dry = cull_env(home.path(), &[], &[&args[..], &["--dry-run"]].concat());
+    assert!(dry.status.success() && text(&dry).contains("1 new"), "{}", text(&dry));
+    let out = cull_env(home.path(), &[], &args);
+    assert!(out.status.success(), "{}", text(&out));
+}
+
+#[test]
+fn edit_command_rotates_and_shows() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.jpg"), make_jpeg()).unwrap();
+    let folder: &str = dir.path().to_str().unwrap();
+    let out = cull(home.path(), &["edit", folder, "a.jpg", "--rotate", "90", "--exposure", "-0.5"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("edited 1 photo"), "{}", text(&out));
+    let out = cull(home.path(), &["edit", folder, "a.jpg", "--show", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {}", text(&out)));
+    assert_eq!(v["edit"]["rotate"], 90);
+    assert_eq!(v["edit"]["exposure"], -0.5);
+    let out = cull(home.path(), &["edit", folder, "a.jpg", "--rotate", "-90", "--crop", "0.1,0.1,0.9,0.8", "--angle", "2"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let v: serde_json::Value = serde_json::from_slice(&cull(home.path(), &["edit", folder, "a.jpg", "--show", "--json"]).stdout).unwrap();
+    assert_eq!(v["edit"]["rotate"], 0);
+    assert_eq!(v["edit"]["angle"], 2.0);
+    assert!((v["edit"]["crop"]["bottom"].as_f64().unwrap() - 0.8).abs() < 1e-4);
+    let shown = text(&cull(home.path(), &["edit", folder, "a.jpg", "--show"]));
+    assert!(shown.contains("exposure -0.50") && shown.contains("crop"), "{shown}");
+    assert!(cull(home.path(), &["edit", folder, "a.jpg", "--reset"]).status.success());
+    let v: serde_json::Value = serde_json::from_slice(&cull(home.path(), &["edit", folder, "a.jpg", "--show", "--json"]).stdout).unwrap();
+    assert_eq!(v["edit"]["rotate"], 0);
+    assert!(v["edit"]["crop"].is_null());
+    let out = cull(home.path(), &["edit", folder, "nope.jpg", "--rotate", "90"]);
+    assert!(!out.status.success() && text(&out).contains("no photo at nope.jpg"));
+    let out = cull(home.path(), &["edit", folder, "a.jpg", "--rotate", "45"]);
+    assert!(!out.status.success() && text(&out).contains("--rotate"), "{}", text(&out));
+    assert!(!cull(home.path(), &["edit", folder, "a.jpg"]).status.success(), "nothing to do is an error");
+}

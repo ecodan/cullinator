@@ -23,11 +23,14 @@ export async function call(op, args = {}) {
   return body.value;
 }
 
-/** URL of a photo image. kind: 'thumb' | 'view' (with long = pixels on the long side) | 'full'. */
-export function imageUrl(kind, id, long) {
+/**
+ * URL of a photo image. kind: 'thumb' | 'view' (with long = pixels on the long side) | 'full'.
+ * `edit` is the photo's edit_version, so an edited photo never shows a stale picture.
+ */
+export function imageUrl(kind, id, long, edit) {
   const tail = long ? `/${long}` : '';
   const base = isTauri ? 'cull://localhost' : '';
-  return `${base}/img/${kind}/${id}${tail}?g=${generation}`;
+  return `${base}/img/${kind}/${id}${tail}?g=${generation}${edit ? `&e=${edit}` : ''}`;
 }
 
 export function pluginUrl(id, file) {

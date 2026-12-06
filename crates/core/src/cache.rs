@@ -11,6 +11,13 @@ pub fn thumb_path(photo: &Path, size: u64, mtime: u64) -> PathBuf {
     paths::cache_dir().join("thumbs").join(&hex[..2]).join(format!("{hex}.jpg"))
 }
 
+/// Thumbnail of an edited photo: its own entry, so the unedited one stays for when the edit is reset.
+pub fn thumb_path_edited(photo: &Path, size: u64, mtime: u64, edit_key: u64) -> PathBuf {
+    let h: u64 = paths::stable_hash(&[photo.to_string_lossy().as_bytes(), &size.to_le_bytes(), &mtime.to_le_bytes(), b"edit", &edit_key.to_le_bytes()]);
+    let hex: String = format!("{h:016x}");
+    paths::cache_dir().join("thumbs").join(&hex[..2]).join(format!("{hex}.jpg"))
+}
+
 pub fn read(path: &Path) -> Option<Vec<u8>> {
     std::fs::read(path).ok().filter(|b| !b.is_empty())
 }

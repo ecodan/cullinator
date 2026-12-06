@@ -2,7 +2,10 @@
 // the core; the full embedded preview is fetched only when you zoom in.
 import { h, clear } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
-import { imageUrl } from '../../core/backend.js';
+import { call, imageUrl } from '../../core/backend.js';
+import { setContext } from '../../core/actions.js';
+import { startCrop } from './crop.js';
+import { commit } from './edits.js';
 import { state, on, emit, cursorId, compareIds, setCursor, focusPane, stepCompare } from '../../core/store.js';
 import { paneLetter } from './filmstrip.js';
 
@@ -20,14 +23,17 @@ export function createViewer() {
   // Ask for a preview sized to this window in device pixels, in coarse steps so URLs repeat.
   const viewLong = () => Math.ceil(Math.max(root.clientWidth || window.innerWidth, root.clientHeight || window.innerHeight) * window.devicePixelRatio / 256) * 256;
 
+  const versionOf = (id) => state.items.get(id)?.edit_version || 0;
+
   function load(id) {
     let f = loaded.get(id);
+    if (f && f.ver !== versionOf(id) && !f.swapping) { loaded.delete(id); f = null; }
     if (!f) {
       const img = new Image();
       img.draggable = false;
       img.alt = state.items.get(id)?.name || '';
-      img.src = imageUrl('view', id, viewLong());
-      f = { img, done: false, hires: false };
+      img.src = imageUrl('view', id, viewLong(), versionOf(id));
+      f = { img, done: false, hires: false, ver: versionOf(id) };
       f.ready = img.decode().catch(() => {}).then(() => { f.done = true; });
       loaded.set(id, f);
     }
@@ -47,11 +53,42 @@ export function createViewer() {
         if (!f || f.hires) continue;
         f.hires = true;
         const big = new Image();
-        big.src = imageUrl('full', id);
+        big.src = imageUrl('full', id, undefined, f.ver);
         big.decode().then(() => { f.img.src = big.src; }).catch(() => {});
       }
     }
     emit('zoom', zoom);
+  }
+
+  /**
+   * A shown photo's edit changed: fetch the new picture and swap it in once decoded, keeping
+   * the old one on screen meanwhile. Replies that arrive after a newer one are dropped.
+   */
+  function refreshEdited(ids) {
+    for (const id of ids) {
+      const f = loaded.get(id);
+      if (!f) continue;
+      const ver = versionOf(id);
+      if (f.ver === ver) continue;
+      f.want = ver;
+      f.swapping = true;
+      const next = new Image();
+      next.draggable = false;
+      next.alt = f.img.alt;
+      next.className = f.img.className;
+      next.src = imageUrl('view', id, viewLong(), ver);
+      next.decode().then(() => {
+        if (loaded.get(id) !== f || f.want !== ver) return;
+        next.style.cssText = f.img.style.cssText;
+        if (f.img.isConnected) f.img.replaceWith(next);
+        f.img = next;
+        f.ver = ver;
+        f.done = true;
+        f.hires = false;
+        f.swapping = false;
+        if (zoom > 1.25) applyTransform();
+      }).catch(() => { if (f.want === ver) f.swapping = false; });
+    }
   }
 
   function resetZoom() { zoom = 1; pan = { x: 0, y: 0 }; applyTransform(); }
@@ -106,8 +143,31 @@ export function createViewer() {
     });
   }
 
+  let cropping = null;
+
+  /** Crop mode for the photo in the single view. The core shows it turned but not cropped. */
+  async function startCropMode() {
+    if (state.view !== 'single' || cropping) return;
+    const id = cursorId();
+    if (id == null) return;
+    // An empty save drops any draft left over, so what we start from is the saved edit.
+    await call('edit_set', { ids: [id], change: {}, draft: false });
+    const { edit } = await call('edit_get', { id });
+    await call('edit_set', { ids: [id], change: { crop: null, angle: 0 }, draft: true });
+    resetZoom();
+    const src = imageUrl('view', id, viewLong(), `crop${Date.now()}`);
+    const finish = () => { cropping = null; document.body.classList.remove('cropping'); setContext({ view: state.view }); render(); };
+    setContext({ view: 'crop' });
+    // The panel's own buttons would change the photo under the overlay.
+    document.body.classList.add('cropping');
+    cropping = startCrop(root, src, edit,
+      (change) => { finish(); commit([id], change); },
+      // An empty save drops the draft and changes nothing (no undo step).
+      () => { finish(); commit([id], {}); });
+  }
+
   function render() {
-    if (!root.isConnected || state.view === 'grid') return;
+    if (!root.isConnected || state.view === 'grid' || cropping) return;
     const ids = shownIds();
     const keep = new Set();
     const centers = state.view === 'single' ? ids : [];
@@ -169,7 +229,8 @@ export function createViewer() {
     on('cursor', render),
     on('order', render),
     on('items', render),
-    on('view', () => { if (state.view !== 'grid') { zoom = 1; pan = { x: 0, y: 0 }; } render(); }),
+    on('edited', refreshEdited),
+    on('view', () => { if (cropping) cropping.cancel(); if (state.view !== 'grid') { zoom = 1; pan = { x: 0, y: 0 }; } render(); }),
     on('marks', () => {
       const ids = shownIds();
       root.querySelectorAll('.pane').forEach((pane, k) => {
@@ -197,6 +258,8 @@ export function createViewer() {
     /** Single view: move through the shoot. Comparison: change the highlighted photo; the others stay. */
     step: (delta) => (state.view === 'single' ? setCursor(state.cursor + delta) : stepCompare(delta)),
     switchPane: () => focusPane(state.focusPane + 1),
-    destroy: () => { off.forEach((f) => f()); window.removeEventListener('mouseup', onUp); window.removeEventListener('mousemove', onMove); },
+    startCrop: startCropMode,
+    cropping: () => cropping,
+    destroy: () => { if (cropping) cropping.cancel(); off.forEach((f) => f()); window.removeEventListener('mouseup', onUp); window.removeEventListener('mousemove', onMove); },
   };
 }

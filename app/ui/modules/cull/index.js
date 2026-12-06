@@ -11,6 +11,7 @@ import { createGrid } from './grid.js';
 import { createViewer } from './viewer.js';
 import { createFilmstrip } from './filmstrip.js';
 import { renderLeft, renderDetails } from './panels.js';
+import { registerEdits } from './edits.js';
 
 let grid = null;
 let viewer = null;
@@ -32,7 +33,8 @@ function registerActions() {
   act('nav.last', ['End'], () => setCursor(state.order.length - 1), nav);
 
   const view = { group: 'actions.group.view' };
-  act('view.open', ['Enter', 'Space'], () => setView(state.view === 'grid' ? 'single' : 'grid'), view);
+  // Not in crop mode, where Enter applies the crop.
+  act('view.open', ['Enter', 'Space'], () => setView(state.view === 'grid' ? 'single' : 'grid'), { ...view, views: ['grid', ...VIEWER] });
   act('view.grid', ['Escape', 'G'], () => setView('grid'), { ...view, views: VIEWER });
   act('view.compare', ['C'], () => setView(state.view === 'compare' ? 'grid' : 'compare'), view);
   act('view.superimpose', ['O'], () => setView(state.view === 'super' ? 'grid' : 'super'), view);
@@ -188,6 +190,7 @@ function mount(host) {
 export function registerCull() {
   registerModule({ id: 'cull', title: 'module.cull', order: 20, usesRightPanel: true, mount });
   registerActions();
+  registerEdits(() => viewer && viewer.startCrop(), () => (viewer ? viewer.cropping() : null));
 }
 
 /** Context handed to automations (built-in or from plugins). */

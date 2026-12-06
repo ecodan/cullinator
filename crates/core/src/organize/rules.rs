@@ -373,3 +373,102 @@ pub fn templates() -> Vec<(&'static str, Vec<Node>)> {
         ("seasons", vec![yearly("winter", "01-01", "03-20"), yearly("spring", "03-21", "06-20"), yearly("summer", "06-21", "09-20"), yearly("fall", "09-21", "12-31")]),
     ]
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn photo(captured: &str, model: &str, ext: &str, stars: u8) -> Candidate {
+        let kind: &str = if ext == "jpg" || ext == "jpeg" { "jpeg" } else { "raw" };
+        Candidate { captured: captured.into(), make: Some("Nikon Corporation".into()), model: Some(model.into()), ext: ext.into(), kind: kind.into(), stars }
+    }
+
+    fn rules(v: serde_json::Value) -> Vec<Node> {
+        serde_json::from_value(v).unwrap()
+    }
+
+    fn folder(r: &[Node], c: &Candidate) -> Option<String> {
+        decide_in(r, c, "Smith").and_then(|d| d.folder)
+    }
+
+    #[test]
+    fn every_condition_matches_what_it_says() {
+        let r: Vec<Node> = rules(json!([
+            { "name": "night", "when": { "type": "when", "from": "22:00", "to": "04:00" }, "folder": "night" },
+            { "name": "holidays", "when": { "type": "when", "from": "12-20", "to": "01-05", "yearly": true }, "folder": "{year}/{date} - {name}" },
+            { "name": "vows", "when": { "type": "when", "from": "2025-06-14T13:30", "to": "2025-06-14T15:00" }, "folder": "{date} {text}" },
+            { "name": "phone", "when": { "type": "all", "of": [{ "type": "file_type", "is": [".JPG"] }, { "type": "not", "cond": { "type": "camera", "is": ["nikon"] } }] }, "folder": "phone/{month}" },
+            { "name": "best", "when": { "type": "any", "of": [{ "type": "stars", "min": 5 }, { "type": "camera", "is": ["z 9"] }] }, "folder": "best/{cam}" },
+            { "name": "skip jpegs", "when": { "type": "file_type", "is": ["jpeg"] }, "leave": true },
+            { "name": "rest", "folder": "{capture_date}/{nope}/x" }
+        ]));
+        assert_eq!(folder(&r, &photo("2025-03-02T23:10:00", "D850", "nef", 0)).as_deref(), Some("night"), "time of day wraps midnight");
+        assert_eq!(folder(&r, &photo("2026-01-02T12:00:00", "D850", "nef", 0)).as_deref(), Some("2026/20261220 - holidays"), "a yearly range wraps the new year");
+        assert_eq!(folder(&r, &photo("2025-06-14T14:00:00", "D850", "nef", 0)).as_deref(), Some("20250614 Smith"));
+        assert_eq!(folder(&r, &photo("2025-06-14T15:00:59", "D850", "nef", 0)).as_deref(), Some("20250614 Smith"), "the end minute is included");
+        let mut phone: Candidate = photo("2025-07-04T12:00:00", "iPhone 15", "jpeg", 0);
+        phone.make = Some("Apple".into());
+        assert_eq!(folder(&r, &phone).as_deref(), Some("phone/07"));
+        assert_eq!(folder(&r, &photo("2025-07-04T12:00:00", "D850", "nef", 5)).as_deref(), Some("best/nik"));
+        assert_eq!(folder(&r, &photo("2025-07-04T12:00:00", "NIKON Z 9", "nef", 1)).as_deref(), Some("best/nik"));
+        let left = decide_in(&r, &photo("2025-07-04T12:00:00", "D850", "jpg", 1), "").unwrap();
+        assert_eq!((left.folder, left.trace), (None, vec!["skip jpegs".to_string()]), "a leave rule decides, and says which rule");
+        assert_eq!(folder(&r, &photo("2025-07-04T12:00:00", "D850", "nef", 1)).as_deref(), Some("20250704/x"), "an unknown variable is dropped");
+        assert_eq!(folder(&r, &photo("", "D850", "nef", 1)).as_deref(), Some("00000000/x"));
+    }
+
+    #[test]
+    fn groups_add_their_folder_and_fall_through_when_nothing_inside_matches() {
+        let r: Vec<Node> = rules(json!([
+            { "name": "wedding", "when": { "type": "when", "from": "2025-06-14", "to": "2025-06-14" }, "folder": "{date} - {text}", "rules": [
+                { "name": "off", "folder": "never", "off": true },
+                { "name": "ceremony", "when": { "type": "when", "from": "13:00", "to": "15:00" }, "folder": "ceremony" }
+            ] },
+            { "name": "else", "folder": "{year}" }
+        ]));
+        let d = decide_in(&r, &photo("2025-06-14T14:00:00", "D850", "nef", 0), "Smith").unwrap();
+        assert_eq!((d.folder.as_deref(), d.trace), (Some("20250614 - Smith/ceremony"), vec!["wedding".to_string(), "ceremony".to_string()]));
+        assert_eq!(folder(&r, &photo("2025-06-14T20:00:00", "D850", "nef", 0)).as_deref(), Some("2025"));
+        assert_eq!(decide_in(&[], &photo("2025-06-14T20:00:00", "D850", "nef", 0), ""), None);
+    }
+
+    #[test]
+    fn mistakes_are_reported_in_words() {
+        let bad: Vec<Node> = rules(json!([
+            { "name": "", "folder": "a" },
+            { "name": "dates", "when": { "type": "when", "from": "2025-09-10", "to": "2025-09-01" }, "folder": "x" },
+            { "name": "shape", "when": { "type": "when", "from": "Sept", "to": "Oct" }, "folder": "x" },
+            { "name": "yearly", "when": { "type": "when", "from": "3/21", "to": "06-20", "yearly": true }, "folder": "x" },
+            { "name": "hours", "when": { "type": "when", "from": "9", "to": "17:00" }, "folder": "x" },
+            { "name": "stars", "when": { "type": "not", "cond": { "type": "stars", "min": 4, "max": 2 } }, "folder": "x" },
+            { "name": "cams", "when": { "type": "any", "of": [{ "type": "camera", "is": [" "] }] }, "folder": "x" },
+            { "name": "brace", "folder": "{year" },
+            { "name": "up", "folder": "../x" },
+            { "name": "empty" },
+            { "name": "group", "folder": "g", "rules": [{ "name": "inner", "folder": "{bad}" }] },
+            { "name": "all", "folder": "x" },
+            { "name": "after", "folder": "y" }
+        ]));
+        let p: Vec<String> = check(&RuleSet { rules: bad, ..RuleSet::default() });
+        for want in ["a rule has no name", "dates: the range ends before it starts", "shape: \"Sept\" to \"Oct\" is not a time range", "yearly: \"3/21\"", "hours: \"9\"",
+            "stars: stars 4 to 2 can never match", "cams: the condition lists nothing to match", "brace: a { has no matching }", "up: the folder may not contain ..",
+            "empty: has no folder", "group > inner: unknown variable {bad}", "after: can never be reached"] {
+            assert!(p.iter().any(|x| x.contains(want)), "missing {want:?} in {p:#?}");
+        }
+        assert_eq!(check_rules(&[]), vec!["there are no rules yet".to_string()]);
+        let lanes = Lanes { keep: Lane { action: Action::Rules, rules: rules(json!([{ "name": "a", "folder": "{x}" }])), ..Lane::default() }, ..Lanes::default() };
+        assert_eq!(check(&RuleSet { lanes: Some(lanes), ..RuleSet::default() }).len(), 1, "only lanes filed by rules are checked");
+    }
+
+    #[test]
+    fn templates_are_valid_and_seasons_cover_the_year() {
+        for (id, r) in templates() {
+            assert!(check_rules(&r).is_empty(), "{id}: {:?}", check_rules(&r));
+        }
+        let seasons: Vec<Node> = templates().into_iter().find(|t| t.0 == "seasons").unwrap().1;
+        for (day, want) in [("2025-01-01", "2025/20250101 - winter"), ("2025-03-21", "2025/20250321 - spring"), ("2025-09-20", "2025/20250621 - summer"), ("2025-12-31", "2025/20250921 - fall")] {
+            assert_eq!(folder(&seasons, &photo(&format!("{day}T12:00:00"), "D850", "nef", 0)).as_deref(), Some(want));
+        }
+    }
+}

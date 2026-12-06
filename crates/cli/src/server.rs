@@ -251,6 +251,11 @@ pub fn serve(core: Arc<Core>, ui: PathBuf, port: u16) -> Result<(), String> {
     }
     let guard: Arc<Guard> = Arc::new(Guard { port, token: new_token() });
     println!("Cullinator web UI: http://127.0.0.1:{port}/?token={}  (this computer only; Ctrl-C to stop)", guard.token);
+    accept(listener, core, log, ui, guard);
+    Ok(())
+}
+
+fn accept(listener: TcpListener, core: Arc<Core>, log: Arc<EventLog>, ui: PathBuf, guard: Arc<Guard>) {
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         let (core, log, ui, guard) = (core.clone(), log.clone(), ui.clone(), guard.clone());
@@ -258,5 +263,93 @@ pub fn serve(core: Arc<Core>, ui: PathBuf, port: u16) -> Result<(), String> {
             let _ = handle(stream, &core, &log, &ui, &guard);
         });
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn send(port: u16, request: &str) -> (String, Vec<u8>) {
+        let mut s: TcpStream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(request.as_bytes()).unwrap();
+        let mut out: Vec<u8> = Vec::new();
+        s.read_to_end(&mut out).unwrap();
+        let at: usize = out.windows(4).position(|w| w == b"\r\n\r\n").map(|p| p + 4).unwrap_or(out.len());
+        (String::from_utf8_lossy(&out[..at]).into_owned(), out[at..].to_vec())
+    }
+
+    #[test]
+    fn the_server_answers_api_images_events_files_and_refuses_strangers() {
+        let home = tempfile::tempdir().unwrap();
+        std::env::set_var("CULLINATOR_HOME", home.path());
+        std::env::set_var("CULLINATOR_NO_ANALYSIS", "1");
+        let shoot = tempfile::tempdir().unwrap();
+        let (w, h): (usize, usize) = (64, 48);
+        let px: Vec<u8> = (0..w * h).flat_map(|i| [(i % 255) as u8, 90, 160, 255]).collect();
+        let jpeg = turbojpeg::compress(turbojpeg::Image { pixels: px.as_slice(), width: w, pitch: w * 4, height: h, format: turbojpeg::PixelFormat::RGBA }, 85, turbojpeg::Subsamp::Sub2x2).unwrap();
+        std::fs::write(shoot.path().join("a.jpg"), &jpeg[..]).unwrap();
+        let ui = tempfile::tempdir().unwrap();
+        std::fs::write(ui.path().join("index.html"), "<p>hi</p>").unwrap();
+        std::fs::write(ui.path().join("app.js"), "export {}").unwrap();
+        std::fs::write(home.path().join("secret.txt"), "no").unwrap();
+
+        let core: Arc<Core> = Core::new();
+        let listener: TcpListener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port: u16 = listener.local_addr().unwrap().port();
+        let log: Arc<EventLog> = Arc::new(EventLog::default());
+        {
+            let (core, log) = (core.clone(), log.clone());
+            std::thread::spawn(move || core.subscribe().into_iter().for_each(|e| log.push(e)));
+        }
+        let guard: Arc<Guard> = Arc::new(Guard { port, token: "tok".into() });
+        {
+            let (core, log, ui) = (core.clone(), log.clone(), ui.path().to_path_buf());
+            std::thread::spawn(move || accept(listener, core, log, ui, guard));
+        }
+        let host: String = format!("Host: 127.0.0.1:{port}\r\n");
+        let get = |path: &str, extra: &str| send(port, &format!("GET {path} HTTP/1.1\r\n{host}{extra}\r\n"));
+        let post = |body: &str| send(port, &format!("POST /api HTTP/1.1\r\n{host}X-Cull-Token: tok\r\nContent-Length: {}\r\n\r\n{body}", body.len()));
+
+        // Strangers are refused.
+        assert!(get("/", "").0.starts_with("HTTP/1.1 403"));
+        assert!(get("/?token=nope", "").0.starts_with("HTTP/1.1 403"));
+        assert!(get("/?token=tok", "Origin: http://evil.example\r\n").0.starts_with("HTTP/1.1 403"));
+        assert!(send(port, "GET /?token=tok HTTP/1.1\r\nHost: evil.example\r\n\r\n").0.starts_with("HTTP/1.1 403"));
+        // The token in the URL sets a cookie; the cookie or a header is enough afterwards.
+        let (head, body) = get("/?token=tok", &format!("Origin: http://localhost:{port}\r\n"));
+        assert!(head.starts_with("HTTP/1.1 200") && head.contains("Set-Cookie: cull_token=tok") && head.contains("text/html"), "{head}");
+        assert_eq!(body, b"<p>hi</p>");
+        assert!(get("/app.js", "Cookie: other=1; cull_token=tok\r\n").0.contains("text/javascript"));
+        let cookie: &str = "Cookie: cull_token=tok\r\n";
+        assert!(get("/../secret.txt", cookie).0.starts_with("HTTP/1.1 404"), "no files outside the UI folder");
+        assert!(get("/missing%20file.css", cookie).0.starts_with("HTTP/1.1 404"));
+
+        // The API, images and events.
+        let (head, body) = post(&format!(r#"{{"op":"open_folder","path":"{}"}}"#, shoot.path().display()));
+        assert!(head.starts_with("HTTP/1.1 200") && String::from_utf8_lossy(&body).contains(r#""ok":true"#), "{head}");
+        assert!(String::from_utf8_lossy(&post(r#"{"op":"undo_move","batch":999}"#).1).contains(r#""ok":false"#));
+        assert!(post(r#"{"op":"no_such_thing"}"#).0.starts_with("HTTP/1.1 400"));
+        let start: Instant = Instant::now();
+        let thumb = loop {
+            let (head, body) = get("/img/thumb/0", cookie);
+            if head.starts_with("HTTP/1.1 200") || start.elapsed() > Duration::from_secs(20) {
+                break (head, body);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        };
+        assert!(thumb.0.contains("image/jpeg") && thumb.1.starts_with(&[0xFF, 0xD8]), "{}", thumb.0);
+        assert!(get("/img/view/0/200", cookie).0.starts_with("HTTP/1.1 200"));
+        assert!(get("/img/thumb/x", cookie).0.starts_with("HTTP/1.1 400"));
+        assert!(get("/img/thumb/99", cookie).0.starts_with("HTTP/1.1 404"));
+        assert!(get("/plugin/nope/index.js", cookie).0.starts_with("HTTP/1.1 404"));
+        let events: Value = serde_json::from_slice(&get("/events?since=0", cookie).1).unwrap();
+        assert!(events["seq"].as_u64().unwrap() > 0 && !events["events"].as_array().unwrap().is_empty(), "{events}");
+        let seq: u64 = events["seq"].as_u64().unwrap();
+        let later: Value = serde_json::from_slice(&get(&format!("/events?since={}", seq + 1000), cookie).1).unwrap();
+        assert!(!later["events"].as_array().unwrap().is_empty(), "a client from before a restart starts over");
+        assert!(send(port, &format!("DELETE /api HTTP/1.1\r\n{host}{cookie}\r\n")).0.starts_with("HTTP/1.1 405"));
+        assert_eq!(content_type(Path::new("a.svg")), "image/svg+xml");
+        assert!(default_ui_dir().ends_with("app/ui"));
+        assert_eq!(new_token().len(), 32);
+    }
 }

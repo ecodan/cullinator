@@ -153,20 +153,23 @@ function drawMessages(list) {
 }
 
 function setupForm(root) {
-  const provider = h('select', {}, [['anthropic', 'Anthropic'], ['openai', 'OpenAI']].map(([v, n]) => h('option', { value: v }, n)));
-  const model = h('input', { type: 'text', value: 'claude-haiku-5-5' });
-  provider.onchange = () => { model.value = provider.value === 'openai' ? 'gpt-4.1' : 'claude-haiku-5-5'; };
+  const provider = h('select', {}, [['anthropic', 'Anthropic'], ['openai', 'OpenAI'], ['ollama', t('assistant.setup.ollama')]].map(([v, n]) => h('option', { value: v }, n)));
+  const model = h('input', { type: 'text', value: 'claude-haiku-5-5', placeholder: t('assistant.setup.model_hint') });
+  const defaults = { anthropic: 'claude-haiku-5-5', openai: 'gpt-4.1', ollama: '' };
+  provider.onchange = () => { model.value = defaults[provider.value] ?? ''; };
   const key = h('input', { type: 'password', autocomplete: 'off' });
   const keyLabel = h('span', {});
+  const keyField = h('label', { class: 'field' }, keyLabel, key);
   const hasKey = () => chat.models.some((m) => m.provider === provider.value && m.has_key);
-  const drawKeyLabel = () => { keyLabel.textContent = hasKey() ? t('assistant.setup.key_optional') : t('assistant.setup.key'); };
+  // A local model (Ollama) needs no key.
+  const drawKeyLabel = () => { keyField.hidden = provider.value === 'ollama'; keyLabel.textContent = hasKey() ? t('assistant.setup.key_optional') : t('assistant.setup.key'); };
   provider.addEventListener('change', drawKeyLabel);
   drawKeyLabel();
   root.append(h('div', { class: 'section' },
     h('h2', {}, t('assistant.setup.title')), h('p', { class: 'muted' }, t('assistant.setup.note')),
     h('label', { class: 'field' }, t('assistant.setup.provider'), provider),
     h('label', { class: 'field' }, t('assistant.setup.model'), model),
-    h('label', { class: 'field' }, keyLabel, key),
+    keyField,
     h('button', { class: 'btn primary', onclick: async () => {
       try {
         await call('assistant_configure', { provider: provider.value, api_key: key.value, model: model.value });

@@ -219,6 +219,11 @@ impl Shoot {
                 item.gone = true;
                 item.hidden = false;
                 item.mark = crate::model::Mark::None;
+                // The saved edit travels with the move record (Undo gives it back).
+                item.edit = crate::edit::Edit::default();
+                item.edited = false;
+                drop(items);
+                self.forget_edit(id);
             }
         }
     }
@@ -249,7 +254,7 @@ impl Shoot {
                 }
             }
         }
-        let back = self.db.lock().unwrap().finish_undo(batch, &pairs)?;
+        let (back, edits_back) = self.db.lock().unwrap().finish_undo(batch, &pairs)?;
         {
             let mut items = self.items.write().unwrap();
             for (rel, mark, score) in back {
@@ -259,6 +264,7 @@ impl Shoot {
                 }
             }
         }
+        self.restore_edits(&edits_back);
         self.bus.emit(Event::ItemsChanged);
         Ok(restored)
     }

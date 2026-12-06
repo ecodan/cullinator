@@ -29,15 +29,16 @@ export function createGrid() {
     el.dataset.index = index;
     el.dataset.id = id;
     el.style.cssText = `left:${(index % cols) * tileW}px;top:${Math.floor(index / cols) * tileH}px;width:${tileW}px;height:${tileH}px`;
-    el.className = `tile${index === state.cursor ? ' cursor' : ''}${state.selected.has(id) ? ' selected' : ''}${item && item.mark === 'dump' ? ' dumped' : ''}`;
+    el.className = `tile${index === state.cursor ? ' cursor' : ''}${state.selected.has(id) ? ' selected' : ''}${item && item.mark === 'dump' ? ' dumped' : ''}${item && item.edited ? ' edited' : ''}`;
     el.setAttribute('aria-selected', String(state.selected.has(id)));
     const pic = el.querySelector('.pic');
     clear(pic);
     if (!item) return;
     if (item.pending) pic.append(h('div', { class: 'state' }, t('grid.pending')));
     else if (item.meta && item.meta.error) pic.append(h('div', { class: 'state error', title: item.meta.error }, t('grid.unreadable')));
-    else pic.append(h('img', { src: imageUrl('thumb', id), alt: item.name, draggable: false, loading: 'eager', decoding: 'async' }));
+    else pic.append(h('img', { src: imageUrl('thumb', id, undefined, item.edit_version), alt: item.name, draggable: false, loading: 'eager', decoding: 'async' }));
     if (item.mark !== 'none') pic.append(h('span', { class: `badge ${item.mark}` }, t(`mark.${item.mark}`)));
+    if (item.edited) pic.append(h('span', { class: 'editchip', title: t('grid.edited.help') }, t('grid.edited')));
     if (item.score > 0) pic.append(h('span', { class: 'scorechip' }, t('grid.score', { score: item.score })));
     el.querySelector('.name').textContent = item.name;
     el.querySelector('.kind').textContent = item.paired ? t('grid.kind.pair') : t(`grid.kind.${item.kind}`);

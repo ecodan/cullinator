@@ -16,6 +16,8 @@ pub struct Agent {
     pub temperature: Option<f64>,
     pub max_tokens: Option<u32>,
     pub api_key: Option<String>,
+    /// Where the provider listens, when not its usual address (a local or self-hosted model).
+    pub base_url: Option<String>,
 }
 
 pub fn agents_path() -> PathBuf {
@@ -91,6 +93,7 @@ pub fn load_agent(name: &str) -> Result<Agent> {
         temperature: param("temperature").and_then(|v| v.as_f64()),
         max_tokens: param("max_tokens").and_then(|v| v.as_u64()).map(|v| v as u32),
         api_key: key,
+        base_url: m["provider_auth"]["base_url"].as_str().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()),
     })
 }
 
@@ -134,12 +137,18 @@ fn provider_key(cfg: &Value, provider: &str) -> Option<String> {
 /// Add (or update) a model and make it the Assistant's. An empty key reuses the key of another
 /// model from the same provider. Write-only: nothing returns the key.
 pub fn configure(provider: &str, api_key: &str, model: &str) -> Result<()> {
-    let (provider, model): (&str, &str) = (provider.trim(), model.trim());
+    let provider: String = provider.trim().to_lowercase();
+    let (provider, model): (&str, &str) = (provider.as_str(), model.trim());
     if provider.is_empty() || model.is_empty() {
         bail!("choose a provider and a model");
     }
     let mut cfg: Value = load_file()?;
-    let auth: Value = if api_key.trim().is_empty() {
+    let id: String = format!("{provider}-{model}");
+    let auth: Value = if provider == "ollama" {
+        // A local model needs no key. Keep an address set by hand; otherwise Ollama's default.
+        let kept: Option<Value> = cfg["_models"][id.as_str()]["provider_auth"].get("base_url").filter(|v| v.as_str().map_or(false, |s| !s.trim().is_empty())).cloned();
+        json!({ "base_url": kept.unwrap_or_else(|| json!("http://localhost:11434")) })
+    } else if api_key.trim().is_empty() {
         let donor: Option<Value> = cfg["_models"].as_object().and_then(|ms| {
             ms.values().find(|m| m["model_provider"] == provider && key_of(m).is_some() && !m["provider_auth"].is_null()).map(|m| m["provider_auth"].clone())
         });
@@ -147,7 +156,6 @@ pub fn configure(provider: &str, api_key: &str, model: &str) -> Result<()> {
     } else {
         json!({ "api_key": api_key.trim() })
     };
-    let id: String = format!("{provider}-{model}");
     cfg["_models"][id.as_str()] = json!({
         "model_provider": provider, "model_family": provider, "model_version": model,
         "model_parameters": { "temperature": 0.2, "max_tokens": 4096 },

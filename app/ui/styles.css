@@ -244,3 +244,23 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 9px; font-size: 0.85em; border: 1px solid var(--line-strong); color: var(--muted); }
 .pill.new { color: var(--keep); border-color: var(--keep); }
 ul.plain { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+
+/* Quick edits */
+.editchip { position: absolute; left: 5px; bottom: 5px; padding: 1px 7px; border-radius: 4px; font-size: 0.78em; background: var(--accent-strong); color: var(--on-accent); z-index: 2; }
+.edits { display: flex; flex-direction: column; gap: 8px; }
+.editrow { flex-wrap: wrap; gap: 6px; }
+.editslider { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+.editslider input[type=range] { grid-column: 1 / -1; width: 100%; }
+.editlabel { color: var(--text); }
+.editvalue { color: var(--muted); font-variant-numeric: tabular-nums; }
+.cropmode { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--sunken); }
+.cropstage { position: relative; flex: 1; overflow: hidden; margin: 16px; }
+.cropimg { position: absolute; left: 50%; top: 50%; max-width: none; max-height: none; transform-origin: center; }
+.cropbox { position: absolute; box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--sunken) 72%, transparent); outline: 1px solid var(--accent); cursor: move; touch-action: none; }
+.crophandle { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--on-accent); border: 1px solid var(--accent-strong); border-radius: 2px; }
+.crophandle.nw { left: 0; top: 0; cursor: nwse-resize; } .crophandle.n { left: 50%; top: 0; cursor: ns-resize; }
+.crophandle.ne { left: 100%; top: 0; cursor: nesw-resize; } .crophandle.e { left: 100%; top: 50%; cursor: ew-resize; }
+.crophandle.se { left: 100%; top: 100%; cursor: nwse-resize; } .crophandle.s { left: 50%; top: 100%; cursor: ns-resize; }
+.crophandle.sw { left: 0; top: 100%; cursor: nesw-resize; } .crophandle.w { left: 0; top: 50%; cursor: ew-resize; }
+.cropbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel); }
+.cropping .edits { pointer-events: none; opacity: 0.5; }

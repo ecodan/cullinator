@@ -92,6 +92,14 @@ pub enum Request {
     OrganizeTemplates,
     SetHidden { ids: Vec<u32>, hidden: bool },
     SetMark { ids: Vec<u32>, mark: Mark },
+    /// A photo's quick edit (the draft if one is on screen), the camera's white balance once
+    /// known, and whether tonal edits are possible for it.
+    EditGet { id: u32 },
+    /// Change the quick edit of photos. A draft is drawn but not saved.
+    EditSet { ids: Vec<u32>, change: crate::edit::Partial, #[serde(default)] draft: bool },
+    EditReset { ids: Vec<u32> },
+    EditUndo,
+    EditRedo,
     SetScore { ids: Vec<u32>, score: u8 },
     GetSettings,
     SaveSettings { settings: Settings },
@@ -365,6 +373,23 @@ impl Core {
             }
             Request::SetMark { ids, mark } => {
                 let warnings: Vec<String> = self.need_shoot()?.set(&ids, Some(mark), None).map_err(|e| format!("{e:#}"))?;
+                Ok(json!({ "warnings": warnings }))
+            }
+            Request::EditGet { id } => self.need_shoot()?.edit_get(id).map_err(|e| format!("{e:#}")),
+            Request::EditSet { ids, change, draft } => {
+                let warnings: Vec<String> = self.need_shoot()?.edit_set(&ids, &change, draft).map_err(|e| format!("{e:#}"))?;
+                Ok(json!({ "warnings": warnings }))
+            }
+            Request::EditReset { ids } => {
+                let warnings: Vec<String> = self.need_shoot()?.edit_reset(&ids).map_err(|e| format!("{e:#}"))?;
+                Ok(json!({ "warnings": warnings }))
+            }
+            Request::EditUndo => {
+                let warnings: Vec<String> = self.need_shoot()?.edit_undo().map_err(|e| format!("{e:#}"))?;
+                Ok(json!({ "warnings": warnings }))
+            }
+            Request::EditRedo => {
+                let warnings: Vec<String> = self.need_shoot()?.edit_redo().map_err(|e| format!("{e:#}"))?;
                 Ok(json!({ "warnings": warnings }))
             }
             Request::SetScore { ids, score } => {

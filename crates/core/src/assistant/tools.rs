@@ -341,7 +341,7 @@ fn run_inner(env: &Env, name: &str, a: &Value) -> Result<(String, String), Strin
         "propose_marks" | "propose_scores" | "propose_move" => {
             let paths: Vec<String> = resolve(env, s(a, "result").unwrap_or(""))?;
             if paths.is_empty() {
-                return Err("that result has no photos, so there is nothing to propose".into());
+                return Err("that result has no photos, so there is nothing to propose. To act on photos by name, call find_photos (name_contains) first and use the result it returns".into());
             }
             let n: usize = paths.len();
             let (kind, summary): (Kind, String) = match name {

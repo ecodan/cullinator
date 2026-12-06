@@ -73,6 +73,10 @@ fn isolated() -> (MutexGuard<'static, ()>, tempfile::TempDir) {
     let guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let home = tempfile::tempdir().unwrap();
     std::env::set_var("CULLINATOR_HOME", home.path());
+    // A developer's own keys or scripted model must not leak into the tests.
+    for k in ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "CULLINATOR_FAKE_MODEL"] {
+        std::env::remove_var(k);
+    }
     (guard, home)
 }
 
@@ -911,4 +915,369 @@ fn organize_never_replaces_a_different_file_and_proves_cross_disk_copies() {
     let bad: Value = json!({ "root": arch.path().to_string_lossy(), "rules": [{ "name": "a", "folder": "{nope}" }, { "name": "b", "folder": "x" }] });
     let p: Value = organize(&core, "organize_plan", &bad, json!({}), json!({})).unwrap();
     assert_eq!(p["problems"].as_array().unwrap().len(), 2, "{p}");
+}
+
+fn ask_on(core: &std::sync::Arc<Core>, text: &str, module: &str) -> (u64, String, Vec<cullinator_core::Event>) {
+    let rx = core.subscribe();
+    let turn = core.handle(Request::AssistantSend { text: text.into(), context: serde_json::json!({ "module": module, "view": "grid" }) }).unwrap()["turn"].as_u64().unwrap();
+    let mut seen: Vec<cullinator_core::Event> = Vec::new();
+    loop {
+        let e = rx.recv_timeout(Duration::from_secs(10)).expect("the turn never finished");
+        match &e {
+            cullinator_core::Event::AssistantDone { turn: t, text } if *t == turn => return (turn, text.clone(), seen),
+            cullinator_core::Event::AssistantError { turn: t, message } if *t == turn => panic!("assistant error: {message}"),
+            _ => seen.push(e),
+        }
+    }
+}
+
+#[test]
+fn every_assistant_tool_answers_or_refuses_in_words() {
+    let (_g, _home) = isolated();
+    let (dir, core) = five_photo_shoot();
+    std::fs::create_dir_all(dir.path().join("sub")).unwrap();
+    let archive = tempfile::tempdir().unwrap();
+    let arch: &str = archive.path().to_str().unwrap();
+    std::fs::create_dir_all(archive.path().join("2025/20250101 - New year")).unwrap();
+    let all = items(&core);
+    let id = |n: &str| by_name(&all, n)["id"].as_u64().unwrap() as u32;
+    core.handle(Request::SetMark { ids: vec![id("p0.nef"), id("p1.nef")], mark: Mark::Keep }).unwrap();
+    core.handle(Request::SetMark { ids: vec![id("p4.nef")], mark: Mark::Dump }).unwrap();
+    let model = scripted(vec![
+        Reply { text: String::new(), calls: vec![
+            call("shoot_summary", json!({})),
+            call("list_folders", json!({})),
+            call("find_photos", json!({ "camera": "testcam", "kind": "raw", "name_contains": "p", "captured_from": "2025-01-01", "captured_to": "2025-01-01", "limit": 2 })),
+            call("find_photos", json!({ "about": "cow" })),
+            call("find_photos", json!({ "within": "r1", "name_contains": "p1" })),
+            call("find_photos", json!({ "within": "r99" })),
+            call("show", json!({ "marks": ["keep"], "min_score": 1, "open": "p0.nef", "compare": ["p0.nef", "p1.nef"] })),
+            call("show", json!({ "open": "nope.nef" })),
+            call("show", json!({ "compare": ["p0.nef"] })),
+            call("hide", json!({ "result": "r3", "hidden": true })),
+            call("propose_scores", json!({ "result": "r1", "score": 4 })),
+            call("propose_marks", json!({ "result": "r3", "mark": "none" })),
+            call("propose_marks", json!({ "result": "r1", "mark": "bogus" })),
+            call("propose_move", json!({ "result": "r3", "dest": "sub" })),
+            call("propose_move", json!({ "result": "r3" })),
+            call("remember", json!({ "text": "Files by season" })),
+            call("remember", json!({})),
+            call("nonsense", json!({})),
+        ] },
+        Reply { text: "Done.".into(), calls: vec![] },
+    ]);
+    core.set_model_for_tests(model.clone());
+    let (turn, text, events) = ask_on(&core, "do everything", "cull");
+    assert_eq!(text, "Done.");
+    let seen: String = model.seen.lock().unwrap().join("\n");
+    for want in ["\"keep\":2", "folders_in_shoot", "\"total\":5", "\"total\":1", "no saved result", "no photo at nope.nef",
+        "\"total\":0", "compare needs at least two", "\"changed\":1", "mark must be keep", "dest is needed", "\"saved\":true", "text is needed", "no tool named nonsense"] {
+        assert!(seen.contains(want), "missing {want:?} in\n{seen}");
+    }
+    assert!(seen.contains("not_yet_recognised") || seen.contains("content searches find nothing"), "a content search says recognition is not done: {seen}");
+    assert!(events.iter().any(|e| matches!(e, cullinator_core::Event::AssistantView { .. })), "show changes the view at once");
+    assert_eq!(by_name(&items(&core), "p1.nef")["hidden"], true, "hide is applied at once");
+    let proposals = core.handle(Request::AssistantProposals).unwrap()["proposals"].as_array().unwrap().clone();
+    assert_eq!(proposals.len(), 3, "{proposals:?}");
+    assert!(dir.path().join("p1.nef").exists(), "a proposed move moves nothing");
+    core.handle(Request::AssistantApply { turn: Some(turn), proposal: None }).unwrap();
+    assert!(dir.path().join("sub/p1.nef").exists() && by_name(&items(&core), "p0.nef")["score"] == 4);
+    core.handle(Request::AssistantUndo { turn: Some(turn), proposal: None }).unwrap();
+    assert!(dir.path().join("p1.nef").exists() && by_name(&items(&core), "p0.nef")["score"] == 0);
+
+    // On Organize the Assistant sets the lanes; it cannot move photos or delete them.
+    let model = scripted(vec![
+        Reply { text: String::new(), calls: vec![
+            call("filing_overview", json!({})),
+            call("propose_move", json!({ "result": "r1", "dest": "sub" })),
+            call("set_filing_rules", json!({})),
+            call("set_filing_rules", json!({ "lanes": { "dump": { "action": "delete" } } })),
+            call("set_filing_rules", json!({ "lanes": { "maybe": { "action": "trash" } } })),
+            call("set_filing_rules", json!({ "lanes": { "keep": { "action": "sideways" } } })),
+            call("set_filing_rules", json!({ "lanes": { "keep": { "action": "rules", "folder": arch, "rules": [{ "name": "a", "folder": "{nope}" }] } } })),
+            call("set_filing_rules", json!({ "name": "Mine", "lanes": { "dump": { "action": "folder", "folder": "Dump" }, "keep": { "action": "rules", "folder": arch, "rules": [{ "name": "New year", "when": { "type": "when", "from": "2025-01-01", "to": "2025-01-01" }, "folder": "{year}/{date} - {name}" }] } } })),
+        ] },
+        Reply { text: "Set.".into(), calls: vec![] },
+    ]);
+    core.set_model_for_tests(model.clone());
+    let (_, _, events) = ask_on(&core, "file them", "organize");
+    let seen: String = model.seen.lock().unwrap().join("\n");
+    for want in ["\"keepers\":2", "\"photos_by_mark\"", "New year", "no tool named propose_move on this screen", "give at least one lane", "only the person can choose to delete",
+        "no lane named maybe", "keep is not in the right shape", "unknown variable {nope}", "\"shown_on_screen\":true", "Dump"] {
+        assert!(seen.contains(want), "missing {want:?} in\n{seen}");
+    }
+    let shown = events.iter().find_map(|e| if let cullinator_core::Event::OrganizeRules { rules, .. } = e { Some(rules.clone()) } else { None }).expect("the rules reach the screen");
+    assert_eq!((shown["name"].as_str(), shown["lanes"]["dump"]["action"].as_str(), shown["lanes"]["keep"]["rules"][0]["name"].as_str()), (Some("Mine"), Some("folder"), Some("New year")));
+    assert!(dir.path().join("p0.nef").exists() && dir.path().join("p4.nef").exists(), "setting lanes moves nothing");
+}
+
+#[test]
+fn the_smaller_requests_answer_and_refuse_in_words() {
+    let (_g, home) = isolated();
+    let core = Core::new();
+    let req = |v: Value| core.handle(serde_json::from_value(v).unwrap());
+    // Nothing open yet.
+    assert_eq!(req(json!({ "op": "status" })).unwrap()["open"], false);
+    assert!(req(json!({ "op": "list" })).is_err() && req(json!({ "op": "rescan" })).is_err());
+    assert!(core.image("thumb", 0, None).is_err());
+    assert_eq!(req(json!({ "op": "assistant_transcript" })).unwrap()["proposals"], json!([]));
+    assert!(req(json!({ "op": "assistant_send", "text": "hi" })).is_err(), "no folder, no Assistant");
+
+    let (dir, core) = five_photo_shoot();
+    let req = |v: Value| core.handle(serde_json::from_value(v).unwrap());
+    assert_eq!(req(json!({ "op": "rescan" })).unwrap()["open"], true);
+    wait_idle(&core);
+    assert!(req(json!({ "op": "analysis", "id": 0 })).unwrap().get("summary").is_some());
+    for kind in ["thumb", "full"] {
+        assert!(core.image(kind, 0, None).unwrap().starts_with(&[0xFF, 0xD8]), "{kind} is a JPEG");
+    }
+    assert!(core.image("view", 0, Some(100)).unwrap().starts_with(&[0xFF, 0xD8]));
+    assert!(core.image("poster", 0, None).is_err() && core.image("thumb", 99, None).is_err());
+    assert!(req(json!({ "op": "cache_info" })).unwrap()["bytes"].as_u64().unwrap() > 0);
+    // The thumbnail cache is trimmed oldest first to 90% of its limit, and can be cleared.
+    assert_eq!(cullinator_core::cache::enforce_limit(u64::MAX), 0);
+    assert!(cullinator_core::cache::enforce_limit(1) > 0);
+    req(json!({ "op": "clear_cache" })).unwrap();
+    assert_eq!(req(json!({ "op": "cache_info" })).unwrap()["bytes"].as_u64().unwrap() < 1024, true);
+
+    let moved = req(json!({ "op": "move_items", "ids": [0], "dest": "sub", "dry_run": true })).unwrap();
+    assert_eq!(moved["plan"]["moves"].as_array().map(|a| a.len()), Some(1), "{moved}");
+    assert!(dir.path().join("p0.nef").exists() && !dir.path().join("sub").exists(), "a dry run moves nothing");
+    req(json!({ "op": "set_hidden", "ids": [1], "hidden": true })).unwrap();
+    assert_eq!(by_name(&items(&core), "p1.nef")["hidden"], true);
+
+    let listed = req(json!({ "op": "list_dir", "path": dir.path().to_str().unwrap() })).unwrap();
+    assert_eq!(listed["path"].as_str(), dir.path().to_str());
+    assert!(req(json!({ "op": "list_dir" })).unwrap()["path"].as_str().is_some(), "no path lists the home folder");
+    assert!(req(json!({ "op": "list_dir", "path": "/no/such/place" })).is_err());
+    assert!(req(json!({ "op": "list_plugins" })).unwrap()["plugins"].is_array());
+    let mut settings = req(json!({ "op": "get_settings" })).unwrap()["settings"].clone();
+    settings["import_text"] = json!("Smith wedding");
+    req(json!({ "op": "save_settings", "settings": settings })).unwrap();
+    assert_eq!(req(json!({ "op": "get_settings" })).unwrap()["settings"]["import_text"], "Smith wedding");
+
+    // Jobs that are not running can still be asked about and cancelled.
+    for op in ["import_cancel", "organize_cancel", "assistant_cancel", "assistant_reset"] {
+        req(json!({ "op": op })).unwrap();
+    }
+    assert_eq!(req(json!({ "op": "import_status" })).unwrap()["running"], false);
+    assert_eq!(req(json!({ "op": "organize_status" })).unwrap()["running"], false);
+    assert!(req(json!({ "op": "import_sources" })).unwrap()["sources"].is_array());
+    assert!(req(json!({ "op": "eject", "path": dir.path().to_str().unwrap() })).unwrap_err().contains("is not a card"));
+    assert!(req(json!({ "op": "import_scan", "source": "/no/such/card" })).is_err());
+    assert!(req(json!({ "op": "import_run", "options": {} })).is_err(), "nothing scanned yet");
+    assert_eq!(req(json!({ "op": "organize_templates" })).unwrap()["templates"].as_array().map(|a| a.len()), Some(3));
+    let tried = req(json!({ "op": "organize_try", "rules": { "rules": [{ "name": "all", "folder": "{year}/{cam}" }] }, "captured": "2025-09-03 10:17", "camera": "Z 9", "stars": 3, "ext": "nef" })).unwrap();
+    assert_eq!(tried["decision"]["folder"], "2025/z9", "{tried}");
+    assert_eq!(req(json!({ "op": "organize_try", "rules": {}, "captured": "2025-09-03T10:17:00", "ext": "jpg" })).unwrap()["problems"][0], "there are no rules yet");
+
+    // The Assistant: status, dismiss, memory, and a local model that needs no key.
+    assert_eq!(req(json!({ "op": "assistant_status" })).unwrap()["configured"], false);
+    req(json!({ "op": "assistant_dismiss", "turn": 1 })).unwrap();
+    assert!(req(json!({ "op": "assistant_memory", "action": "shout" })).is_err());
+    assert!(req(json!({ "op": "assistant_set_model", "id": "nope" })).is_err());
+    req(json!({ "op": "assistant_configure", "provider": "ollama", "api_key": "", "model": "gemma4:latest" })).unwrap();
+    let status = req(json!({ "op": "assistant_status" })).unwrap();
+    assert_eq!((status["configured"].as_bool(), status["model"].as_str()), (Some(true), Some("ollama gemma4:latest")), "{status}");
+    let file = home.path().join("support/agents.json");
+    assert!(std::fs::read_to_string(&file).unwrap().contains("localhost:11434"));
+    // An address set by hand survives choosing the same model again, whatever the case typed.
+    let edited: String = std::fs::read_to_string(&file).unwrap().replace("http://localhost:11434", "http://gpu-box:11434");
+    std::fs::write(&file, edited).unwrap();
+    req(json!({ "op": "assistant_configure", "provider": " Ollama ", "api_key": "", "model": "gemma4:latest" })).unwrap();
+    let agent = cullinator_core::assistant::config::load_agent("assistant").unwrap();
+    assert_eq!((agent.provider.as_str(), agent.base_url.as_deref()), ("ollama", Some("http://gpu-box:11434")));
+    assert!(cullinator_core::assistant::llm::GenaiModel::new(&agent).is_ok());
+}
+
+// ---------- quick edits ----------
+
+fn edit_set(core: &Arc<Core>, ids: Vec<u32>, change: Value, draft: bool) -> Value {
+    core.handle(Request::EditSet { ids, change: serde_json::from_value(change).unwrap(), draft }).unwrap()
+}
+
+fn edit_of(core: &Arc<Core>, id: u32) -> Value {
+    core.handle(Request::EditGet { id }).unwrap()
+}
+
+fn dims(jpeg: &[u8]) -> (u32, u32) {
+    let img = cullinator_core::imaging::decode_rgba(jpeg, u32::MAX, 1).unwrap();
+    (img.width(), img.height())
+}
+
+#[test]
+fn edit_commit_writes_sidecar_and_thumb_changes() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let raw: Vec<u8> = make_raw(&make_jpeg(600, 400), 1, "2025:01:01 10:00:00");
+    put(&dir.path().join("a.nef"), &raw);
+    let core = Core::new();
+    open(&core, dir.path());
+    let id = id_of(&core, "a.nef");
+    let (w, h) = dims(&core.image("thumb", id, None).unwrap());
+    assert!(w > h);
+    let r = edit_set(&core, vec![id], json!({ "rotate_by": 1 }), false);
+    assert!(r["warnings"].as_array().unwrap().is_empty(), "{r}");
+    let (w, h) = dims(&core.image("thumb", id, None).unwrap());
+    assert!(h > w, "the thumbnail is portrait now");
+    let side = std::fs::read_to_string(dir.path().join("a.xmp")).unwrap();
+    assert!(side.contains("tiff:Orientation=\"6\""), "{side}");
+    assert_eq!(std::fs::read(dir.path().join("a.nef")).unwrap(), raw, "the photo file is never changed");
+    let item = by_name(&items(&core), "a.nef").clone();
+    assert_eq!(item["edited"], true);
+    assert!(item["edit_version"].as_u64().unwrap() > 0);
+    assert_eq!(edit_of(&core, id)["edit"]["rotate"], 90);
+    // Survives reopening.
+    open(&core, dir.path());
+    assert_eq!(edit_of(&core, id)["edit"]["rotate"], 90);
+    // Reset returns the photo and its sidecar to the camera's orientation.
+    core.handle(Request::EditReset { ids: vec![id] }).unwrap();
+    assert_eq!(by_name(&items(&core), "a.nef")["edited"], false);
+    let (w, h) = dims(&core.image("thumb", id, None).unwrap());
+    assert!(w > h);
+    assert!(std::fs::read_to_string(dir.path().join("a.xmp")).unwrap().contains("tiff:Orientation=\"1\""));
+}
+
+#[test]
+fn edited_events_say_whether_a_draft() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.jpg"), &make_jpeg(400, 300));
+    let core = Core::new();
+    open(&core, dir.path());
+    let rx = core.subscribe();
+    edit_set(&core, vec![0], json!({ "rotate_by": 1 }), true);
+    edit_set(&core, vec![0], json!({ "rotate_by": 1 }), false);
+    let drafts: Vec<Value> = rx.try_iter().map(|e| serde_json::to_value(&e).unwrap()).filter(|v| v["type"] == "edited").map(|v| v["draft"].clone()).collect();
+    assert_eq!(drafts, vec![json!(true), json!(false)]);
+}
+
+#[test]
+fn draft_is_not_saved() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.jpg"), &make_jpeg(400, 300));
+    let core = Core::new();
+    open(&core, dir.path());
+    edit_set(&core, vec![0], json!({ "exposure": 1.0, "rotate_by": 1 }), true);
+    assert_eq!(edit_of(&core, 0)["edit"]["rotate"], 90, "the draft is what is shown");
+    let (w, h) = dims(&core.image("view", 0, Some(300)).unwrap());
+    assert!(h > w);
+    assert!(!dir.path().join("a.xmp").exists(), "a draft writes nothing");
+    open(&core, dir.path());
+    assert_eq!(edit_of(&core, 0)["edit"]["rotate"], 0);
+    assert_eq!(by_name(&items(&core), "a.jpg")["edited"], false);
+}
+
+#[test]
+fn relative_change_clamps_each_photo() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.jpg"), &make_jpeg(200, 100));
+    put(&dir.path().join("b.jpg"), &make_jpeg(200, 100));
+    let core = Core::new();
+    open(&core, dir.path());
+    let (a, b) = (id_of(&core, "a.jpg"), id_of(&core, "b.jpg"));
+    edit_set(&core, vec![a], json!({ "exposure": 3.8 }), false);
+    edit_set(&core, vec![b], json!({ "exposure": -1.0 }), false);
+    edit_set(&core, vec![a, b], json!({ "exposure_by": 1.0 }), false);
+    assert_eq!(edit_of(&core, a)["edit"]["exposure"], 4.0);
+    assert_eq!(edit_of(&core, b)["edit"]["exposure"], 0.0);
+}
+
+#[test]
+fn undo_redo_one_step_for_many() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    for n in ["a.jpg", "b.jpg", "c.jpg"] {
+        put(&dir.path().join(n), &make_jpeg(200, 100));
+    }
+    let core = Core::new();
+    open(&core, dir.path());
+    edit_set(&core, vec![0, 1, 2], json!({ "rotate_by": 1 }), false);
+    core.handle(Request::EditUndo).unwrap();
+    assert!((0..3).all(|i| edit_of(&core, i)["edit"]["rotate"] == 0));
+    core.handle(Request::EditRedo).unwrap();
+    assert!((0..3).all(|i| edit_of(&core, i)["edit"]["rotate"] == 90));
+    assert!(core.handle(Request::EditRedo).is_err(), "nothing left to redo");
+}
+
+#[test]
+fn sidecar_geometry_is_read_once() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.nef"), &make_raw(&make_jpeg(600, 400), 1, "2025:01:01 10:00:00"));
+    let side = |l: &str| format!("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\" crs:HasCrop=\"True\" crs:CropLeft=\"{l}\" crs:CropTop=\"0.1\" crs:CropRight=\"0.9\" crs:CropBottom=\"0.9\" crs:CropAngle=\"0\" crs:Exposure2012=\"+1.00\"/></rdf:RDF></x:xmpmeta>");
+    put(&dir.path().join("a.xmp"), side("0.2").as_bytes());
+    let core = Core::new();
+    open(&core, dir.path());
+    let e = edit_of(&core, 0)["edit"].clone();
+    assert!((e["crop"]["left"].as_f64().unwrap() - 0.2).abs() < 1e-4, "{e}");
+    assert_eq!(e["exposure"], 0.0, "exposure from elsewhere is not read in");
+    put(&dir.path().join("a.xmp"), side("0.4").as_bytes());
+    core.handle(Request::Rescan).unwrap();
+    wait_idle(&core);
+    assert!((edit_of(&core, 0)["edit"]["crop"]["left"].as_f64().unwrap() - 0.2).abs() < 1e-4, "read once");
+}
+
+#[test]
+fn moved_out_and_undone_keeps_its_edit() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let away = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.jpg"), &make_jpeg(200, 100));
+    let core = Core::new();
+    open(&core, dir.path());
+    edit_set(&core, vec![0], json!({ "rotate_by": 1, "exposure": 0.5 }), false);
+    let r = move_req(&core, vec![0], away.path(), false);
+    assert_eq!(r["moved"], 1);
+    assert_eq!(by_name(&items(&core), "a.jpg")["edited"], false);
+    core.handle(Request::UndoMove { batch: r["batch"].as_i64().unwrap() }).unwrap();
+    let e = edit_of(&core, 0)["edit"].clone();
+    assert_eq!((e["rotate"].as_u64(), e["exposure"].as_f64()), (Some(90), Some(0.5)));
+    assert_eq!(by_name(&items(&core), "a.jpg")["edited"], true);
+}
+
+#[test]
+fn failed_develop_is_not_cached_or_retried() {
+    let (_g, home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.nef"), &make_raw(&make_jpeg(600, 400), 1, "2025:01:01 10:00:00"));
+    let core = Core::new();
+    open(&core, dir.path());
+    edit_set(&core, vec![0], json!({ "exposure": 1.0, "rotate_by": 1 }), false);
+    core.image("view", 0, Some(300)).unwrap();
+    let after_first: u64 = cullinator_core::develop::requests_made();
+    let thumb: Vec<u8> = core.image("thumb", 0, None).unwrap();
+    core.image("view", 0, Some(300)).unwrap();
+    assert_eq!(cullinator_core::develop::requests_made(), after_first, "a photo Core Image failed on is not tried again");
+    // The untoned stand-in must not be cached as if it were the edited thumbnail.
+    let cached: Vec<std::path::PathBuf> = walk(home.path()).into_iter().filter(|p| std::fs::read(p).map(|b| b == thumb).unwrap_or(false)).collect();
+    assert!(cached.is_empty(), "stand-in cached at {cached:?}");
+}
+
+fn walk(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() { out.extend(walk(&p)); } else { out.push(p); }
+    }
+    out
+}
+
+#[test]
+fn tone_unavailable_falls_back() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    // A synthetic "raw" Core Image cannot develop.
+    put(&dir.path().join("a.nef"), &make_raw(&make_jpeg(600, 400), 1, "2025:01:01 10:00:00"));
+    let core = Core::new();
+    open(&core, dir.path());
+    edit_set(&core, vec![0], json!({ "exposure": 1.0, "rotate_by": 1 }), false);
+    let (w, h) = dims(&core.image("view", 0, Some(300)).unwrap());
+    assert!(h > w, "geometry still applies");
+    assert!(core.image("thumb", 0, None).is_ok() && core.image("full", 0, None).is_ok());
+    let t = edit_of(&core, 0)["tone"].clone();
+    assert_eq!(t["ok"], false, "{t}");
+    assert!(t["reason"].as_str().unwrap().len() > 3);
 }

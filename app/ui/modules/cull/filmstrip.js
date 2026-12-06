@@ -33,7 +33,7 @@ export function createFilmstrip() {
         role: 'option', 'aria-selected': String(pane >= 0), title: item.name,
         onclick: () => (comparing ? setComparePhoto(id) : setCursor(i)),
       });
-      if (!item.pending && !(item.meta && item.meta.error)) cell.append(h('img', { src: imageUrl('thumb', id), alt: item.name, draggable: false }));
+      if (!item.pending && !(item.meta && item.meta.error)) cell.append(h('img', { src: imageUrl('thumb', id, undefined, item.edit_version), alt: item.name, draggable: false }));
       if (item.mark !== 'none') cell.append(h('span', { class: `dot ${item.mark}`, title: t(`mark.${item.mark}`) }));
       if (comparing && pane >= 0) cell.append(h('span', { class: 'letter' }, paneLetter(pane)));
       root.append(cell);

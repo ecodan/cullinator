@@ -294,6 +294,15 @@ export function handleCoreEvent(ev) {
     if (state.filter.about) refreshSoon();
   } else if (ev.type === 'items_changed') {
     refreshSoon();
+  } else if (ev.type === 'edited') {
+    // Quick edits (or drafts): new pictures now, the saved edit with the next re-read.
+    for (const id of ev.ids) {
+      const item = state.items.get(id);
+      if (item) { item.edit_version = ev.version; item.edited = true; }
+    }
+    emit('edited', ev.ids);
+    // A draft changes only pictures; re-reading would redraw the panel under a moving slider.
+    if (!ev.draft) refreshSoon();
   } else if (ev.type === 'marks_changed') {
     // Our own change comes back as an event too; only someone else's (CLI, another window)
     // needs a re-read.

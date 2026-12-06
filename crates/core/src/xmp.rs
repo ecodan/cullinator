@@ -1,6 +1,7 @@
 //! Star ratings in XMP sidecar files (`<name>.xmp` beside the photo), the form ON1 Photo RAW
 //! and most editors read. An existing sidecar is edited in place textually so every other
 //! field survives untouched.
+use crate::edit::Rect;
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
 
@@ -222,6 +223,181 @@ pub fn write_rating(photo: &Path, rating: u8) -> Result<()> {
     Ok(())
 }
 
+/// The edit fields handed to downstream editors in standard XMP (see the quick-edits design).
+/// `None` means "not set by Cullinator": merging removes that field if present.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Handoff {
+    /// `tiff:Orientation`, written only when the photo was turned in Cullinator.
+    pub orientation: Option<u16>,
+    /// `crs:CropLeft/Top/Right/Bottom` with `crs:HasCrop`, in the sidecar's frame.
+    pub crop: Option<Rect>,
+    /// `crs:CropAngle`.
+    pub angle: Option<f32>,
+    /// `crs:Exposure2012`.
+    pub exposure: Option<f32>,
+    /// Not written: the camera's own orientation, put back when a turn is undone.
+    pub camera_orientation: u16,
+}
+
+impl Handoff {
+    fn writes_anything(&self) -> bool {
+        self.orientation.is_some() || self.crop.is_some() || self.angle.is_some() || self.exposure.is_some()
+    }
+}
+
+const CROP_FIELDS: [&str; 6] = ["crs:HasCrop", "crs:CropLeft", "crs:CropTop", "crs:CropRight", "crs:CropBottom", "crs:CropAngle"];
+
+/// Value of attribute `name="..."` or element `<name>...</name>`.
+fn get_simple(xmp: &str, name: &str) -> Option<String> {
+    let attr: String = format!("{name}=\"");
+    if let Some(p) = xmp.find(&attr) {
+        let start: usize = p + attr.len();
+        return Some(unesc(&xmp[start..start + xmp[start..].find('"')?]));
+    }
+    let open: String = format!("<{name}>");
+    let p: usize = xmp.find(&open)?;
+    let start: usize = p + open.len();
+    Some(unesc(&xmp[start..start + xmp[start..].find(&format!("</{name}>"))?]))
+}
+
+/// Remove attribute `name="..."` (with the space before it) or element `<name>...</name>`
+/// (with its line's leading space).
+fn remove_simple(xmp: &mut String, name: &str) {
+    let attr: String = format!("{name}=\"");
+    if let Some(p) = xmp.find(&attr) {
+        if let Some(len) = xmp[p + attr.len()..].find('"') {
+            let end: usize = p + attr.len() + len + 1;
+            let start: usize = xmp[..p].trim_end_matches([' ', '\t', '\n', '\r']).len();
+            xmp.replace_range(start..end, "");
+            return;
+        }
+    }
+    let open: String = format!("<{name}>");
+    if let Some(p) = xmp.find(&open) {
+        let close: String = format!("</{name}>");
+        if let Some(len) = xmp[p..].find(&close) {
+            let end: usize = p + len + close.len();
+            let start: usize = xmp[..p].trim_end_matches([' ', '\t']).len();
+            xmp.replace_range(start..end, "");
+            // Drop the line it leaves empty.
+            if xmp[start..].starts_with('\n') && xmp[..start].ends_with('\n') {
+                xmp.replace_range(start..start + 1, "");
+            }
+        }
+    }
+}
+
+/// Set `name` to `value`, replacing it where it is or adding it as an attribute.
+fn set_simple(xmp: &mut String, name: &str, value: &str) -> Result<()> {
+    if replace_simple(xmp, name, value) {
+        return Ok(());
+    }
+    let p: usize = xmp.find("<rdf:Description").ok_or_else(|| anyhow::anyhow!("sidecar has no rdf:Description block"))? + "<rdf:Description".len();
+    xmp.insert_str(p, &format!("\n   {name}=\"{}\"", esc(value)));
+    Ok(())
+}
+
+fn num(v: Option<String>) -> Option<f32> {
+    v?.trim().trim_start_matches('+').parse::<f32>().ok().filter(|f| f.is_finite())
+}
+
+pub fn read_handoff(xmp: &str) -> Handoff {
+    if !xmp.contains("<rdf:Description") {
+        return Handoff::default();
+    }
+    let has_crop: bool = get_simple(xmp, "crs:HasCrop").map(|v| v.eq_ignore_ascii_case("true")).unwrap_or(false);
+    let crop: Option<Rect> = if has_crop {
+        match (num(get_simple(xmp, "crs:CropLeft")), num(get_simple(xmp, "crs:CropTop")), num(get_simple(xmp, "crs:CropRight")), num(get_simple(xmp, "crs:CropBottom"))) {
+            (Some(left), Some(top), Some(right), Some(bottom)) => Some(Rect { left, top, right, bottom }),
+            _ => None,
+        }
+    } else {
+        None
+    };
+    Handoff {
+        orientation: get_simple(xmp, "tiff:Orientation").and_then(|v| v.trim().parse::<u16>().ok()),
+        crop,
+        angle: if has_crop { num(get_simple(xmp, "crs:CropAngle")) } else { None },
+        exposure: num(get_simple(xmp, "crs:Exposure2012")),
+        camera_orientation: 0,
+    }
+}
+
+/// The sidecar with Cullinator's change from `before` to `h` merged in. A group of fields
+/// (orientation; crop with angle; exposure) is touched only when Cullinator's own value for it
+/// changed, so another editor's settings, including values in those same fields, are kept byte
+/// for byte by any edit that does not change them.
+pub fn merge_handoff(existing: Option<&str>, before: &Handoff, h: &Handoff, ext: &str) -> Result<String> {
+    let mut x: String = match existing {
+        Some(t) => t.to_string(),
+        None => new_sidecar(0, ext),
+    };
+    let Some(p) = x.find("<rdf:Description") else { bail!("sidecar has no rdf:Description block; left untouched") };
+    let turn_changed: bool = before.orientation != h.orientation;
+    let crop_changed: bool = before.crop != h.crop || before.angle != h.angle;
+    let exposure_changed: bool = before.exposure != h.exposure;
+    if (turn_changed && h.orientation.is_some()) || (crop_changed && (h.crop.is_some() || h.angle.is_some())) || (exposure_changed && h.exposure.is_some()) {
+        let mut decl: String = String::new();
+        for (prefix, uri) in [("crs", "http://ns.adobe.com/camera-raw-settings/1.0/"), ("tiff", "http://ns.adobe.com/tiff/1.0/")] {
+            if !x.contains(&format!("xmlns:{prefix}=")) {
+                decl.push_str(&format!(" xmlns:{prefix}=\"{uri}\""));
+            }
+        }
+        x.insert_str(p + "<rdf:Description".len(), &decl);
+    }
+    match h.orientation {
+        _ if !turn_changed => {}
+        Some(o) => set_simple(&mut x, "tiff:Orientation", &o.to_string())?,
+        None => {
+            if get_simple(&x, "tiff:Orientation").is_some() {
+                set_simple(&mut x, "tiff:Orientation", &h.camera_orientation.max(1).to_string())?;
+            }
+        }
+    }
+    if !crop_changed {
+    } else if h.crop.is_some() || h.angle.is_some() {
+        let c: Rect = h.crop.unwrap_or(Rect { left: 0.0, top: 0.0, right: 1.0, bottom: 1.0 });
+        set_simple(&mut x, "crs:HasCrop", "True")?;
+        set_simple(&mut x, "crs:CropLeft", &format!("{:.6}", c.left))?;
+        set_simple(&mut x, "crs:CropTop", &format!("{:.6}", c.top))?;
+        set_simple(&mut x, "crs:CropRight", &format!("{:.6}", c.right))?;
+        set_simple(&mut x, "crs:CropBottom", &format!("{:.6}", c.bottom))?;
+        set_simple(&mut x, "crs:CropAngle", &format!("{:.2}", h.angle.unwrap_or(0.0)))?;
+    } else {
+        for f in CROP_FIELDS {
+            remove_simple(&mut x, f);
+        }
+    }
+    match h.exposure {
+        _ if !exposure_changed => {}
+        Some(e) => set_simple(&mut x, "crs:Exposure2012", &format!("{e:+.2}"))?,
+        None => remove_simple(&mut x, "crs:Exposure2012"),
+    }
+    Ok(x)
+}
+
+/// Merge Cullinator's change from `before` to `h` into `photo`'s sidecar. Atomic; nothing is
+/// written when nothing changes, and no sidecar is created just to say "no edit".
+pub fn write_handoff(photo: &Path, before: &Handoff, h: &Handoff) -> Result<()> {
+    let side: PathBuf = sidecar_path(photo);
+    let existing: Option<String> = match std::fs::read_to_string(&side) {
+        Ok(s) => Some(s),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e).with_context(|| format!("read {}", side.display())),
+    };
+    if existing.is_none() && !h.writes_anything() {
+        return Ok(());
+    }
+    let merged: String = merge_handoff(existing.as_deref(), before, h, &crate::preview::extension(photo))?;
+    if existing.as_deref() == Some(merged.as_str()) {
+        return Ok(());
+    }
+    let tmp: PathBuf = side.with_extension(format!("xmp.tmp{}", std::process::id()));
+    std::fs::write(&tmp, merged)?;
+    std::fs::rename(&tmp, &side).with_context(|| format!("write {}", side.display()))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -299,4 +475,120 @@ mod tests {
         write_rating(&photo, 5).unwrap();
         assert_eq!(read_rating_file(&photo), Some(5));
     }
+
+    fn foreign() -> String {
+        ON1.replace("   xmp:Rating=\"0\"", "   xmp:Rating=\"0\"\n   crs:ProcessVersion=\"15.4\"\n   crs:Contrast2012=\"+12\"\n   crs:Exposure2012=\"+0.30\"")
+    }
+
+    #[test]
+    fn handoff_round_trips() {
+        let h = Handoff { orientation: Some(6), crop: Some(Rect { left: 0.1, top: 0.2, right: 0.8, bottom: 0.9 }), angle: Some(-3.5), exposure: Some(0.5), camera_orientation: 1 };
+        let x = merge_handoff(None, &Handoff::default(), &h, "NEF").unwrap();
+        let back = read_handoff(&x);
+        assert_eq!(back.orientation, Some(6));
+        assert_eq!(back.angle, Some(-3.5));
+        assert_eq!(back.exposure, Some(0.5));
+        let c = back.crop.unwrap();
+        assert!((c.left - 0.1).abs() < 1e-5 && (c.bottom - 0.9).abs() < 1e-5);
+        assert!(x.contains("crs:HasCrop=\"True\"") && x.contains("crs:Exposure2012=\"+0.50\""), "{x}");
+        assert!(x.contains("xmlns:crs=\"http://ns.adobe.com/camera-raw-settings/1.0/\"") && x.contains("xmlns:tiff="));
+    }
+
+    #[test]
+    fn foreign_crs_settings_survive() {
+        let h = Handoff { exposure: Some(0.5), camera_orientation: 1, ..Handoff::default() };
+        let x = merge_handoff(Some(&foreign()), &Handoff::default(), &h, "NEF").unwrap();
+        assert!(x.contains("crs:ProcessVersion=\"15.4\"") && x.contains("crs:Contrast2012=\"+12\""), "{x}");
+        assert!(x.contains("crs:Exposure2012=\"+0.50\"") && !x.contains("+0.30"));
+        assert!(x.contains("onone:UserFlag=\"4\"") && x.contains("xmp:Rating=\"0\""));
+        assert!(!x.contains("crs:HasCrop"), "no crop, no crop fields");
+    }
+
+    #[test]
+    fn unrelated_edit_keeps_another_editors_fields() {
+        // Another editor set exposure, a crop and a turn; Cullinator never wrote any of them.
+        let theirs = foreign().replace("   crs:Exposure2012=\"+0.30\"", "   crs:Exposure2012=\"+0.30\"\n   crs:HasCrop=\"True\"\n   crs:CropLeft=\"0.1\"\n   crs:CropTop=\"0.1\"\n   crs:CropRight=\"0.9\"\n   crs:CropBottom=\"0.9\"\n   crs:CropAngle=\"1.5\"\n   tiff:Orientation=\"8\"");
+        let none = Handoff { camera_orientation: 1, ..Handoff::default() };
+        // A tone-only edit (nothing handed off) changes nothing.
+        let x = merge_handoff(Some(&theirs), &none, &none, "NEF").unwrap();
+        assert_eq!(x, theirs);
+        // A turn changes only the orientation.
+        let turned = merge_handoff(Some(&theirs), &none, &Handoff { orientation: Some(6), ..none.clone() }, "NEF").unwrap();
+        let back = read_handoff(&turned);
+        assert_eq!(back.orientation, Some(6));
+        assert_eq!(back.exposure, Some(0.3), "{turned}");
+        assert_eq!(back.angle, Some(1.5));
+        assert!((back.crop.unwrap().left - 0.1).abs() < 1e-6);
+        // Undoing our exposure, when theirs was there before, removes only what we wrote.
+        let ours = merge_handoff(Some(&theirs), &none, &Handoff { exposure: Some(1.0), ..none.clone() }, "NEF").unwrap();
+        let undone = merge_handoff(Some(&ours), &Handoff { exposure: Some(1.0), ..none.clone() }, &none, "NEF").unwrap();
+        assert_eq!(read_handoff(&undone).orientation, Some(8), "orientation untouched");
+        assert!(read_handoff(&undone).crop.is_some(), "their crop untouched");
+    }
+
+    #[test]
+    fn reset_removes_only_ours() {
+        let ours = Handoff { exposure: Some(0.5), crop: Some(Rect { left: 0.0, top: 0.0, right: 0.5, bottom: 0.5 }), angle: Some(2.0), camera_orientation: 1, ..Handoff::default() };
+        let with = merge_handoff(Some(&foreign()), &Handoff::default(), &ours, "NEF").unwrap();
+        let x = merge_handoff(Some(&with), &ours, &Handoff { camera_orientation: 1, ..Handoff::default() }, "NEF").unwrap();
+        for gone in ["crs:Exposure2012", "crs:CropTop", "crs:CropLeft", "crs:CropBottom", "crs:CropRight", "crs:HasCrop", "crs:CropAngle"] {
+            assert!(!x.contains(gone), "{gone} left in {x}");
+        }
+        assert!(x.contains("crs:ProcessVersion=\"15.4\"") && x.contains("crs:Contrast2012=\"+12\""));
+        assert!(x.contains("<rdf:Description") && x.contains("</x:xmpmeta>"));
+    }
+
+    #[test]
+    fn reset_puts_back_the_camera_orientation() {
+        let turned = merge_handoff(None, &Handoff::default(), &Handoff { orientation: Some(8), camera_orientation: 6, ..Handoff::default() }, "NEF").unwrap();
+        let x = merge_handoff(Some(&turned), &Handoff { orientation: Some(8), camera_orientation: 6, ..Handoff::default() }, &Handoff { camera_orientation: 6, ..Handoff::default() }, "NEF").unwrap();
+        assert_eq!(read_handoff(&x).orientation, Some(6));
+        let plain = merge_handoff(None, &Handoff::default(), &Handoff { exposure: Some(1.0), camera_orientation: 6, ..Handoff::default() }, "NEF").unwrap();
+        assert!(!plain.contains("tiff:Orientation"), "orientation is only written when turned");
+    }
+
+    #[test]
+    fn element_form_is_replaced() {
+        let el = foreign().replace("   crs:Exposure2012=\"+0.30\"", "").replace("<dc:rights>", "<crs:Exposure2012>+1.00</crs:Exposure2012>\n   <dc:rights>");
+        assert_eq!(read_handoff(&el).exposure, Some(1.0));
+        let x = merge_handoff(Some(&el), &Handoff::default(), &Handoff { exposure: Some(-0.25), camera_orientation: 1, ..Handoff::default() }, "NEF").unwrap();
+        assert_eq!(read_handoff(&x).exposure, Some(-0.25));
+        assert_eq!(x.matches("Exposure2012").count(), 2, "one element, open and close: {x}");
+        let gone = merge_handoff(Some(&el), &Handoff { exposure: Some(1.0), ..Handoff::default() }, &Handoff { camera_orientation: 1, ..Handoff::default() }, "NEF").unwrap();
+        assert!(!gone.contains("Exposure2012"));
+    }
+
+    #[test]
+    fn orientation_composes() {
+        use crate::edit::{from_handoff, to_handoff, Edit};
+        assert_eq!(to_handoff(&Edit { rotate: 90, ..Edit::default() }, 1).orientation, Some(6));
+        assert_eq!(to_handoff(&Edit { rotate: 90, ..Edit::default() }, 6).orientation, Some(3));
+        assert_eq!(to_handoff(&Edit { rotate: 270, ..Edit::default() }, 1).orientation, Some(8));
+        assert_eq!(to_handoff(&Edit::default(), 6).orientation, None);
+        assert_eq!(to_handoff(&Edit { exposure: 0.0, ..Edit::default() }, 1).exposure, None);
+        assert_eq!(to_handoff(&Edit { exposure: 1.0, ..Edit::default() }, 1).exposure, Some(1.0));
+        let h = Handoff { orientation: Some(3), angle: Some(2.0), exposure: Some(1.0), camera_orientation: 6, ..Handoff::default() };
+        let e = from_handoff(&h, 6);
+        assert_eq!((e.rotate, e.angle, e.exposure), (90, 2.0, 0.0), "exposure is not read in");
+        assert_eq!(to_handoff(&Edit { rotate: 90, ..Edit::default() }, 2).orientation, None, "mirrored originals are not turned");
+    }
+
+    #[test]
+    fn not_xmp_left_alone() {
+        assert!(merge_handoff(Some("garbage"), &Handoff::default(), &Handoff { exposure: Some(1.0), ..Handoff::default() }, "NEF").is_err());
+        assert_eq!(read_handoff("garbage"), Handoff::default());
+    }
+
+    #[test]
+    fn write_handoff_creates_only_when_needed() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("a.nef");
+        std::fs::write(&photo, b"raw").unwrap();
+        write_handoff(&photo, &Handoff::default(), &Handoff { camera_orientation: 1, ..Handoff::default() }).unwrap();
+        assert!(!sidecar_path(&photo).exists());
+        write_handoff(&photo, &Handoff::default(), &Handoff { exposure: Some(1.0), camera_orientation: 1, ..Handoff::default() }).unwrap();
+        assert_eq!(read_handoff(&std::fs::read_to_string(sidecar_path(&photo)).unwrap()).exposure, Some(1.0));
+        assert_eq!(std::fs::read(&photo).unwrap(), b"raw");
+    }
+
 }

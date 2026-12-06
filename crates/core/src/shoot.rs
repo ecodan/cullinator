@@ -29,6 +29,10 @@ pub struct Shoot {
     pub write_sidecars: AtomicBool,
     pair: bool,
     pub(crate) bus: EventBus,
+    /// Drafts, undo history and render state of quick edits (see `editing.rs`).
+    pub(crate) edit_state: Mutex<crate::editing::EditState>,
+    pub(crate) develop: crate::develop::Developer,
+    pub(crate) edit_version: std::sync::atomic::AtomicU32,
 }
 
 /// What the worker learned about one file.
@@ -36,6 +40,8 @@ struct Processed {
     id: u32,
     meta: Option<Meta>,
     sidecar_rating: Option<u8>,
+    /// Rotate and crop found in a sidecar written elsewhere, read once (quick edits).
+    sidecar_edit: Option<crate::edit::Edit>,
 }
 
 fn new_item(id: u32, s: scan::Scanned) -> Item {
@@ -54,6 +60,9 @@ fn new_item(id: u32, s: scan::Scanned) -> Item {
         hidden: false,
         gone: false,
         meta: None,
+        edit: crate::edit::Edit::default(),
+        edited: false,
+        edit_version: 0,
     }
 }
 
@@ -67,6 +76,7 @@ impl Shoot {
         let hidden_set: HashSet<String> = db.load_hidden()?;
         let last_import: HashSet<String> = db.load_last_import().unwrap_or_default();
         let metas: HashMap<String, (u64, u64, Meta)> = db.load_meta()?;
+        let edits: HashMap<String, crate::edit::Edit> = db.load_edits()?;
         let items: Vec<Item> = scan::scan(root, pair)
             .into_iter()
             .enumerate()
@@ -76,6 +86,10 @@ impl Shoot {
                 if let Some((mark, score)) = marks.get(&item.rel_path) {
                     item.mark = *mark;
                     item.score = *score;
+                }
+                if let Some(e) = edits.get(&item.rel_path) {
+                    item.edit = e.clone();
+                    item.edited = true;
                 }
                 if let Some((size, mtime, meta)) = metas.get(&item.rel_path) {
                     if *size == item.size && *mtime == item.mtime {
@@ -106,10 +120,14 @@ impl Shoot {
             write_sidecars: AtomicBool::new(write_sidecars),
             pair,
             bus,
+            edit_state: Mutex::new(crate::editing::EditState::default()),
+            develop: crate::develop::Developer::new(),
+            edit_version: std::sync::atomic::AtomicU32::new(0),
         });
         let worker: Arc<Shoot> = shoot.clone();
         let known_marks: HashSet<String> = marks.into_keys().collect();
-        std::thread::spawn(move || worker.run_worker(known_marks));
+        let known_edits: HashSet<String> = edits.into_keys().collect();
+        std::thread::spawn(move || worker.run_worker(known_marks, known_edits));
         Ok(shoot)
     }
 
@@ -138,7 +156,7 @@ impl Shoot {
 
     /// Build the thumbnail and read metadata for one file. Never fails: problems become an
     /// error recorded in the metadata so the UI can show an error tile.
-    fn process(&self, id: u32, rel_path: &str, size: u64, mtime: u64, have_meta: bool, read_sidecar: bool) -> Processed {
+    fn process(&self, id: u32, rel_path: &str, size: u64, mtime: u64, have_meta: bool, read_sidecar: bool, read_edit: bool) -> Processed {
         let path: PathBuf = self.root.join(rel_path);
         let thumb: PathBuf = cache::thumb_path(&path, size, mtime);
         let have_thumb: bool = thumb.exists();
@@ -170,8 +188,13 @@ impl Shoot {
         // The sidecar is read once, when metadata is first gathered: an editor's corrected
         // capture time replaces the camera's, and an existing rating can seed the score.
         let mut sidecar_rating: Option<u8> = None;
+        let mut sidecar_edit: Option<crate::edit::Edit> = None;
         if !have_meta {
             if let Ok(text) = std::fs::read_to_string(xmp::sidecar_path(&path)) {
+                if read_edit {
+                    let camera: u16 = meta.as_ref().map(|m| m.orientation).unwrap_or(1);
+                    sidecar_edit = Some(crate::edit::from_handoff(&xmp::read_handoff(&text), camera)).filter(|e| !e.is_default());
+                }
                 if let (Some(m), Some(captured)) = (meta.as_mut(), xmp::read_captured(&text)) {
                     m.captured = Some(captured);
                 }
@@ -180,7 +203,7 @@ impl Shoot {
                 }
             }
         }
-        Processed { id, meta, sidecar_rating }
+        Processed { id, meta, sidecar_rating, sidecar_edit }
     }
 
     /// Apply worker results to memory and the state file.
@@ -190,10 +213,19 @@ impl Shoot {
         }
         let mut meta_rows: Vec<(String, u64, u64, Meta)> = Vec::new();
         let mut mark_rows: Vec<(String, Mark, u8)> = Vec::new();
+        let mut edit_rows: Vec<(String, Option<crate::edit::Edit>)> = Vec::new();
         {
             let mut items = self.items.write().unwrap();
             for p in batch.iter() {
                 let Some(item) = items.get_mut(p.id as usize) else { continue };
+                if let Some(e) = &p.sidecar_edit {
+                    if !item.edited {
+                        item.edit = e.clone();
+                        item.edited = true;
+                        item.edit_version = self.edit_version.fetch_add(1, Ordering::Relaxed) + 1;
+                        edit_rows.push((item.rel_path.clone(), Some(e.clone())));
+                    }
+                }
                 if let Some(meta) = &p.meta {
                     item.meta = Some(meta.clone());
                     meta_rows.push((item.rel_path.clone(), item.size, item.mtime, meta.clone()));
@@ -209,12 +241,12 @@ impl Shoot {
         }
         {
             let mut db = self.db.lock().unwrap();
-            if let Err(e) = db.put_meta(&meta_rows).and_then(|_| db.set_marks(&mark_rows)) {
+            if let Err(e) = db.put_meta(&meta_rows).and_then(|_| db.set_marks(&mark_rows)).and_then(|_| db.set_edits(&edit_rows)) {
                 eprintln!("cullinator: could not save state: {e:#}");
             }
         }
         self.done.fetch_add(batch.len(), Ordering::Relaxed);
-        let changed: bool = !meta_rows.is_empty() || !mark_rows.is_empty();
+        let changed: bool = !meta_rows.is_empty() || !mark_rows.is_empty() || !edit_rows.is_empty();
         batch.clear();
         self.emit_progress();
         if changed {
@@ -222,14 +254,14 @@ impl Shoot {
         }
     }
 
-    fn run_worker(self: Arc<Self>, known_marks: HashSet<String>) {
-        let work: Vec<(u32, String, u64, u64, bool, bool)> = self
+    fn run_worker(self: Arc<Self>, known_marks: HashSet<String>, known_edits: HashSet<String>) {
+        let work: Vec<(u32, String, u64, u64, bool, bool, bool)> = self
             .items
             .read()
             .unwrap()
             .iter()
             .filter(|i| !i.pending)
-            .map(|i| (i.id, i.rel_path.clone(), i.size, i.mtime, i.meta.is_some(), !known_marks.contains(&i.rel_path)))
+            .map(|i| (i.id, i.rel_path.clone(), i.size, i.mtime, i.meta.is_some(), !known_marks.contains(&i.rel_path), !known_edits.contains(&i.rel_path)))
             .collect();
         let (tx, rx) = channel::<Processed>();
         let producer: Arc<Shoot> = self.clone();
@@ -243,7 +275,7 @@ impl Shoot {
                     if producer.cancel.load(Ordering::Relaxed) {
                         return;
                     }
-                    let _ = tx.send(producer.process(w.0, &w.1, w.2, w.3, w.4, w.5));
+                    let _ = tx.send(producer.process(w.0, &w.1, w.2, w.3, w.4, w.5, w.6));
                 });
             });
         });
@@ -413,7 +445,7 @@ impl Shoot {
                     }
                 }
             }
-            let mut batch: Vec<Processed> = ready.iter().map(|r| self.process(r.0, &r.1, r.2, r.3, false, true)).collect();
+            let mut batch: Vec<Processed> = ready.iter().map(|r| self.process(r.0, &r.1, r.2, r.3, false, true, true)).collect();
             let any: bool = !batch.is_empty();
             self.flush(&mut batch);
             if !any {
@@ -587,7 +619,7 @@ impl Shoot {
 
     // ---------- images ----------
 
-    fn locate(&self, id: u32) -> Result<(PathBuf, u64, u64)> {
+    pub(crate) fn locate(&self, id: u32) -> Result<(PathBuf, u64, u64)> {
         let items = self.items.read().unwrap();
         let item: &Item = items.get(id as usize).ok_or_else(|| anyhow!("no photo with id {id}"))?;
         if item.gone {
@@ -599,7 +631,7 @@ impl Shoot {
         Ok((self.root.join(&item.rel_path), item.size, item.mtime))
     }
 
-    pub fn thumb(&self, id: u32) -> Result<Vec<u8>> {
+    pub(crate) fn thumb_plain(&self, id: u32) -> Result<Vec<u8>> {
         let (path, size, mtime) = self.locate(id)?;
         let cached: PathBuf = cache::thumb_path(&path, size, mtime);
         if let Some(bytes) = cache::read(&cached) {
@@ -612,13 +644,13 @@ impl Shoot {
     }
 
     /// Screen-sized preview: long side at least `long` pixels, upright.
-    pub fn view(&self, id: u32, long: u32) -> Result<Vec<u8>> {
+    pub(crate) fn view_plain(&self, id: u32, long: u32) -> Result<Vec<u8>> {
         let (path, _, _) = self.locate(id)?;
         imaging::sized_preview(&extract_preview(&path)?, long.clamp(128, 12000))
     }
 
     /// The whole embedded preview, for zooming to 100%.
-    pub fn full(&self, id: u32) -> Result<Vec<u8>> {
+    pub(crate) fn full_plain(&self, id: u32) -> Result<Vec<u8>> {
         let (path, _, _) = self.locate(id)?;
         let pv: Preview = extract_preview(&path)?;
         // A plain JPEG goes out byte-for-byte (phone JPEGs hold extra images at fixed offsets).
