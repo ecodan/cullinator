@@ -15,14 +15,11 @@ The guiding constraints:
 - **Never modify a photo file.**
 - **Stay editor-agnostic.** Anything handed to other editors goes in standard XMP sidecars.
 
-The design documents are the authority on behaviour. Read the relevant one before changing it:
-- `docs/superpowers/specs/2026-11-28-cullinator-design.md`: the whole app
-- `docs/superpowers/specs/2026-11-30-import-design.md`, and
-  `docs/superpowers/specs/2026-12-04-quick-edits-design.md`
-- `docs/superpowers/plans/*.md`: implementation plans, with the decisions taken along the way
-  (Organize's design lives in `plans/2026-11-30-organize.md`)
-- `docs/manual/`: the user manual. Update it whenever user-facing behaviour, a shortcut or a
-  CLI flag changes.
+The user manual (`docs/manual/`) describes the intended behaviour; update it whenever
+user-facing behaviour, a shortcut or a CLI flag changes. The maintainer's design documents and
+implementation plans live in `.specs/`, which is kept out of the repository; if you have them,
+read the relevant one before changing behaviour (they are the authority, and record the
+decisions taken).
 
 ## Commands
 Rust is pinned in `rust-toolchain.toml`. `swiftc` (Xcode Command Line Tools) builds two small
