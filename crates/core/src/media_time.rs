@@ -20,20 +20,7 @@ pub struct MediaInfo {
 }
 
 pub fn is_video(ext: &str) -> bool {
-    matches!(ext, "mov" | "mp4" | "m4v" | "mts" | "m2ts" | "avi")
-}
-
-fn heic_meta(path: &Path) -> Meta {
-    let mut meta: Meta = Meta::default();
-    if let Ok(f) = File::open(path) {
-        if let Ok(head) = read_at(&f, 0, 4 << 20) {
-            // The EXIF item is "Exif\0\0" and then a TIFF block.
-            if let Some(p) = find(&head, b"Exif\0\0") {
-                exif::from_tiff_block(&head[p + 6..], &mut meta);
-            }
-        }
-    }
-    meta
+    crate::formats::kind_of(ext) == Some("video")
 }
 
 /// 1904-based QuickTime seconds to `YYYY-MM-DDTHH:MM:SS` (UTC).
@@ -137,7 +124,7 @@ pub fn read(path: &Path, sidecar: Option<&str>) -> MediaInfo {
     if is_video(&ext) {
         captured = video_time(path);
     } else {
-        let meta: Meta = if matches!(ext.as_str(), "heic" | "heif") { heic_meta(path) } else if matches!(ext.as_str(), "png") { Meta::default() } else { exif::read_exif(path) };
+        let meta: Meta = if matches!(ext.as_str(), "png") { Meta::default() } else { exif::read_exif(path) };
         info.make = meta.make;
         info.model = meta.model;
         info.serial = meta.serial;
@@ -172,6 +159,15 @@ fn local_offset(unix: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_a_heic_capture_time_and_camera() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/live.heic");
+        let info: MediaInfo = read(&path, None);
+        assert_eq!(info.captured, "2025-07-04T12:34:56");
+        assert!(!info.from_mtime);
+        assert_eq!(info.model.as_deref(), Some("iPhone 15 Pro"));
+    }
 
     #[test]
     fn epoch_round_trip_and_shift() {

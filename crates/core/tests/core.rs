@@ -1281,3 +1281,274 @@ fn tone_unavailable_falls_back() {
     assert_eq!(t["ok"], false, "{t}");
     assert!(t["reason"].as_str().unwrap().len() > 3);
 }
+
+// ---------- 1.1: HEIC, DNG, Live Photos ----------
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)).unwrap()
+}
+
+/// Mean (red, blue) of a horizontal band of an image, `from`..`to` as fractions of its height.
+fn band(img: &image::RgbaImage, from: f32, to: f32) -> (f64, f64) {
+    let (y0, y1) = ((img.height() as f32 * from) as u32, (img.height() as f32 * to) as u32);
+    let (mut r, mut b, mut n) = (0f64, 0f64, 0f64);
+    for y in y0..y1 {
+        for x in 0..img.width() {
+            let p = img.get_pixel(x, y);
+            r += p[0] as f64;
+            b += p[2] as f64;
+            n += 1.0;
+        }
+    }
+    (r / n, b / n)
+}
+
+#[test]
+fn heic_is_culled_with_metadata_and_upright_previews() {
+    if !cullinator_core::decode::available() {
+        eprintln!("decode helper not built in; skipping");
+        return;
+    }
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("IMG_0001.HEIC"), &fixture("live.heic"));
+    let core = Core::new();
+    open(&core, dir.path());
+    let list = items(&core);
+    assert_eq!(list.len(), 1);
+    let a = by_name(&list, "IMG_0001.HEIC");
+    assert_eq!(a["kind"], "heic");
+    assert!(a["meta"]["error"].is_null(), "{a}");
+    assert_eq!(a["meta"]["model"], "iPhone 15 Pro");
+    assert_eq!(a["meta"]["captured"], "2025-07-04T12:34:56");
+    assert_eq!(a["meta"]["iso"], 64);
+    assert_eq!((a["meta"]["width"].as_u64(), a["meta"]["height"].as_u64()), (Some(640), Some(480)));
+    assert_eq!(a["meta"]["orientation"], 6);
+    let id = a["id"].as_u64().unwrap() as u32;
+    // Orientation 6 turns the photo a quarter clockwise: the red left half ends up on top.
+    let thumb = image::load_from_memory(&core.image("thumb", id, None).unwrap()).unwrap().to_rgba8();
+    assert_eq!((thumb.width(), thumb.height()), (360, 480));
+    let (top, bottom) = (band(&thumb, 0.05, 0.4), band(&thumb, 0.6, 0.95));
+    assert!(top.0 > 150.0 && top.1 < 100.0, "top should be red: {top:?}");
+    assert!(bottom.1 > 150.0 && bottom.0 < 100.0, "bottom should be blue: {bottom:?}");
+    let view = image::load_from_memory(&core.image("view", id, Some(400)).unwrap()).unwrap();
+    assert!(view.height() > view.width() && view.height() >= 400, "{}x{}", view.width(), view.height());
+    // Full size: every stored pixel, with the orientation recorded for the browser.
+    let full = core.image("full", id, None).unwrap();
+    let decoded = imaging_dims(&full);
+    assert_eq!(decoded, (640, 480));
+    assert_eq!(&full[..4], &[0xFF, 0xD8, 0xFF, 0xE1], "orientation travels in an EXIF block");
+}
+
+fn imaging_dims(jpeg: &[u8]) -> (u32, u32) {
+    let img = image::load_from_memory(jpeg).unwrap();
+    (img.width(), img.height())
+}
+
+#[test]
+fn heic_can_be_filtered_by_kind() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("IMG_0001.HEIC"), &fixture("live.heic"));
+    put(&dir.path().join("b.jpg"), &make_jpeg(300, 200));
+    let core = Core::new();
+    open(&core, dir.path());
+    let v: Value = core
+        .handle(Request::Query { filter: Filter { kinds: vec!["heic".into()], ..Filter::default() }, sort: Sort::default() })
+        .unwrap();
+    assert_eq!(v["ids"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn dng_is_culled_as_a_raw() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.dng"), &make_raw(&make_jpeg(1600, 1200), 1, "2025:09:03 18:17:21"));
+    // Only a small preview, and no real raw data behind it: the small preview is still shown.
+    put(&dir.path().join("b.DNG"), &make_raw(&make_jpeg(256, 192), 1, "2025:09:03 18:17:22"));
+    let core = Core::new();
+    open(&core, dir.path());
+    let list = items(&core);
+    assert_eq!(list.len(), 2);
+    for name in ["a.dng", "b.DNG"] {
+        let it = by_name(&list, name);
+        assert_eq!(it["kind"], "raw");
+        assert!(it["meta"]["error"].is_null(), "{it}");
+        assert_eq!(it["meta"]["model"], "TESTCAM D1");
+    }
+    assert_eq!(by_name(&list, "a.dng")["meta"]["width"], 1600);
+    assert_eq!(by_name(&list, "b.DNG")["meta"]["width"], 256);
+}
+
+#[test]
+fn a_raw_absorbs_its_same_named_heif() {
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("IMG_1.CR2"), &make_raw(&make_jpeg(300, 200), 1, "2025:01:01 10:00:00"));
+    put(&dir.path().join("IMG_1.HIF"), &fixture("live.heic"));
+    let paired = scan::scan(dir.path(), true);
+    assert_eq!(paired.len(), 1);
+    assert_eq!(paired[0].paired.as_deref(), Some("IMG_1.HIF"));
+}
+
+#[test]
+fn live_photo_motion_is_found_and_served_in_ranges() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let mov: Vec<u8> = fixture("live.mov");
+    put(&dir.path().join("IMG_0001.HEIC"), &fixture("live.heic"));
+    put(&dir.path().join("IMG_0001.MOV"), &mov);
+    put(&dir.path().join("IMG_0002.JPG"), &make_jpeg(300, 200));
+    put(&dir.path().join("other/IMG_0002.MOV"), &mov);
+    let core = Core::new();
+    open(&core, dir.path());
+    let list = items(&core);
+    assert_eq!(list.len(), 2, "videos are not photos to cull");
+    let live = by_name(&list, "IMG_0001.HEIC");
+    assert_eq!(live["motion"], "IMG_0001.MOV");
+    // A video in another folder is not this photo's motion.
+    let still = by_name(&list, "IMG_0002.JPG");
+    assert!(still["motion"].is_null());
+    let id = live["id"].as_u64().unwrap() as u32;
+    let whole = core.motion(id, None).unwrap();
+    assert_eq!(whole.body, mov);
+    assert_eq!((whole.total, whole.partial, whole.content_type), (mov.len() as u64, false, "video/quicktime"));
+    let part = core.motion(id, Some("bytes=10-109")).unwrap();
+    assert_eq!(part.body, mov[10..110].to_vec());
+    assert!(part.partial);
+    assert_eq!(part.content_range(), format!("bytes 10-109/{}", mov.len()));
+    let tail = core.motion(id, Some("bytes=100-")).unwrap();
+    assert_eq!(tail.body, mov[100..].to_vec());
+    let past = core.motion(id, Some("bytes=999999-")).unwrap();
+    assert!(!past.satisfiable, "a range past the end is refused");
+    assert_eq!(past.content_range(), format!("bytes */{}", mov.len()));
+    assert!(core.motion(still["id"].as_u64().unwrap() as u32, None).is_err());
+}
+
+fn mean_luma(jpeg: &[u8]) -> f64 {
+    let img = image::load_from_memory(jpeg).unwrap().to_rgba8();
+    let n = (img.width() * img.height()) as f64;
+    img.pixels().map(|p| 0.299 * p[0] as f64 + 0.587 * p[1] as f64 + 0.114 * p[2] as f64).sum::<f64>() / n
+}
+
+#[test]
+fn heic_quick_edits_and_sidecars() {
+    if !cullinator_core::decode::available() || !cullinator_core::develop::available() {
+        eprintln!("helpers not built in; skipping");
+        return;
+    }
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let heic: Vec<u8> = fixture("live.heic");
+    put(&dir.path().join("IMG_0001.HEIC"), &heic);
+    let core = Core::new();
+    open(&core, dir.path());
+    let id = id_of(&core, "IMG_0001.HEIC");
+    let plain = core.image("view", id, Some(400)).unwrap();
+    // Geometry: the camera's quarter turn plus ours is a half turn, so landscape again.
+    edit_set(&core, vec![id], json!({ "rotate_by": 1 }), false);
+    let (w, h) = dims(&core.image("thumb", id, None).unwrap());
+    assert!(w > h, "{w}x{h}");
+    let side = std::fs::read_to_string(dir.path().join("IMG_0001.xmp")).unwrap();
+    assert!(side.contains("tiff:Orientation=\"3\""), "{side}");
+    // Tone goes through Core Image.
+    edit_set(&core, vec![id], json!({ "exposure": 1.0 }), false);
+    let bright = core.image("view", id, Some(400)).unwrap();
+    let (w, h) = dims(&bright);
+    assert!(w > h, "still turned: {w}x{h}");
+    assert!(mean_luma(&bright) > mean_luma(&plain) + 5.0, "{} vs {}", mean_luma(&bright), mean_luma(&plain));
+    assert_eq!(edit_of(&core, id)["tone"]["ok"], true, "{}", edit_of(&core, id));
+    // Ratings go to the same sidecar.
+    core.handle(Request::SetScore { ids: vec![id], score: 4 }).unwrap();
+    assert!(std::fs::read_to_string(dir.path().join("IMG_0001.xmp")).unwrap().contains("xmp:Rating=\"4\""));
+    assert_eq!(std::fs::read(dir.path().join("IMG_0001.HEIC")).unwrap(), heic, "the photo file is never changed");
+}
+
+#[test]
+fn a_live_photo_moves_with_its_motion() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("IMG_0001.HEIC"), &fixture("live.heic"));
+    put(&dir.path().join("IMG_0001.MOV"), &fixture("live.mov"));
+    let core = Core::new();
+    open(&core, dir.path());
+    let id = id_of(&core, "IMG_0001.HEIC");
+    let dest = dir.path().join("keepers");
+    let r = move_req(&core, vec![id], &dest, false);
+    assert_eq!(r["moved"], 1);
+    for n in ["IMG_0001.HEIC", "IMG_0001.MOV"] {
+        assert!(dest.join(n).exists() && !dir.path().join(n).exists(), "{n}");
+    }
+    assert_eq!(items(&core)[id as usize]["motion"], "keepers/IMG_0001.MOV");
+    assert_eq!(core.motion(id, None).unwrap().body, fixture("live.mov"));
+    core.handle(Request::UndoMove { batch: r["batch"].as_i64().unwrap() }).unwrap();
+    assert_eq!(items(&core)[id as usize]["motion"], "IMG_0001.MOV");
+    assert_eq!(core.motion(id, None).unwrap().body, fixture("live.mov"));
+}
+
+#[test]
+fn undo_of_a_move_within_the_shoot_puts_the_paired_jpeg_back_too() {
+    let (_g, _home) = isolated();
+    let (dir, core) = pair_shoot();
+    let a = id_of(&core, "a.nef");
+    let r = move_req(&core, vec![a], &dir.path().join("keepers"), false);
+    assert_eq!(items(&core)[a as usize]["paired"], "keepers/a.jpg");
+    core.handle(Request::UndoMove { batch: r["batch"].as_i64().unwrap() }).unwrap();
+    assert_eq!(items(&core)[a as usize]["paired"], "a.jpg");
+}
+
+#[test]
+fn with_pairing_off_only_the_raw_owns_the_motion() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let jpeg: Vec<u8> = make_jpeg(300, 200);
+    put(&dir.path().join("IMG_1.CR2"), &make_raw(&jpeg, 1, "2025:01:01 10:00:00"));
+    put(&dir.path().join("IMG_1.JPG"), &jpeg);
+    put(&dir.path().join("IMG_1.MOV"), &fixture("live.mov"));
+    let core = Core::new();
+    let mut settings: cullinator_core::settings::Settings = serde_json::from_value(core.handle(Request::GetSettings).unwrap()["settings"].clone()).unwrap();
+    settings.pair_raw_jpeg = false;
+    core.handle(Request::SaveSettings { settings }).unwrap();
+    open(&core, dir.path());
+    let list = items(&core);
+    assert_eq!(list.len(), 2);
+    assert_eq!(by_name(&list, "IMG_1.CR2")["motion"], "IMG_1.MOV");
+    assert!(by_name(&list, "IMG_1.JPG")["motion"].is_null());
+    // Moving the JPEG alone leaves the movie with the raw that owns it.
+    let dest = dir.path().join("out");
+    move_req(&core, vec![id_of(&core, "IMG_1.JPG")], &dest, false);
+    assert!(dest.join("IMG_1.JPG").exists());
+    assert!(dir.path().join("IMG_1.MOV").exists(), "the movie stays with the raw");
+}
+
+#[test]
+fn a_movie_that_arrives_after_its_photo_is_picked_up() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    let jpeg: Vec<u8> = make_jpeg(300, 200);
+    put(&dir.path().join("IMG_1.JPG"), &jpeg);
+    put(&dir.path().join("arriving.jpg"), b"");
+    let core = Core::new();
+    core.handle(Request::OpenFolder { path: dir.path().to_string_lossy().into_owned() }).unwrap();
+    // The copy brings the photo's movie in while another file is still arriving.
+    put(&dir.path().join("IMG_1.MOV"), &fixture("live.mov"));
+    std::fs::write(dir.path().join("arriving.jpg"), &jpeg).unwrap();
+    let start: Instant = Instant::now();
+    while by_name(&items(&core), "IMG_1.JPG")["motion"].is_null() {
+        assert!(start.elapsed() < Duration::from_secs(15), "the late movie was never noticed");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    wait_idle(&core);
+}
+
+#[test]
+fn a_small_dng_preview_that_is_big_enough_is_not_decoded_again() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.dng"), &make_raw(&make_jpeg(800, 600), 1, "2025:09:03 18:17:21"));
+    let core = Core::new();
+    open(&core, dir.path());
+    let id = id_of(&core, "a.dng");
+    let before: u64 = cullinator_core::decode::requests_made();
+    core.image("view", id, Some(512)).unwrap();
+    assert_eq!(cullinator_core::decode::requests_made(), before, "the 800 px preview covers a 512 px view");
+}

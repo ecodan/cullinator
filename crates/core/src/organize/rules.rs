@@ -20,7 +20,7 @@ pub enum Cond {
     },
     /// Any of these appears in the camera's make, model or short code (case ignored).
     Camera { is: Vec<String> },
-    /// File extensions (`nef`, `jpg`) or kinds (`raw`, `jpeg`).
+    /// File extensions (`nef`, `jpg`, `heic`) or kinds (`raw`, `jpeg`, `heic`; see `formats`).
     FileType { is: Vec<String> },
     Stars {
         #[serde(default)]
@@ -380,7 +380,7 @@ mod tests {
     use serde_json::json;
 
     fn photo(captured: &str, model: &str, ext: &str, stars: u8) -> Candidate {
-        let kind: &str = if ext == "jpg" || ext == "jpeg" { "jpeg" } else { "raw" };
+        let kind: &str = crate::formats::kind_of(ext).unwrap_or("raw");
         Candidate { captured: captured.into(), make: Some("Nikon Corporation".into()), model: Some(model.into()), ext: ext.into(), kind: kind.into(), stars }
     }
 

@@ -1,6 +1,6 @@
 # Cullinator User Manual
 
-Cullinator is a fast photo culler for macOS. It is built for large raw shoots (Canon CR3 and CR2, Nikon NEF, Sony ARW, and JPEG). You bring photos in from a card, decide which to keep at speed, make quick fixes, and file the keepers away. It never modifies your photo files.
+Cullinator is a fast photo culler for macOS. It handles large raw shoots (Canon CR3 and CR2, Nikon NEF, Sony ARW, DNG) as well as JPEG and iPhone photos (HEIC, Live Photos, ProRAW). You bring photos in from a card, decide which to keep at speed, make quick fixes, and file the keepers away. It never modifies your photo files.
 
 This manual is for photographers. You do not need to know how to program. A few chapters show command-line examples for people who like the Terminal; they are optional.
 

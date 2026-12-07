@@ -1,8 +1,9 @@
 // Single, side-by-side and superimposed views. Photos arrive as screen-sized previews made by
-// the core; the full embedded preview is fetched only when you zoom in.
+// the core; the full embedded preview is fetched only when you zoom in. A Live Photo's motion
+// plays over its photo on request, once, and then the photo shows again.
 import { h, clear } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
-import { call, imageUrl } from '../../core/backend.js';
+import { call, imageUrl, motionUrl } from '../../core/backend.js';
 import { setContext } from '../../core/actions.js';
 import { startCrop } from './crop.js';
 import { commit } from './edits.js';
@@ -117,12 +118,68 @@ export function createViewer() {
     applyTransform();
   }
 
+  // The motion clip playing now: { id, video }.
+  let playing = null;
+  // The photo list changed while a clip played; redraw once it ends rather than cut it off.
+  let staleWhilePlaying = false;
+
+  function stopMotion() {
+    if (!playing) return;
+    playing.video.pause();
+    playing.video.remove();
+    root.querySelectorAll('.livechip.playing').forEach((c) => c.classList.remove('playing'));
+    playing = null;
+  }
+
+  /** Play the motion of the Live Photo in `pane` (or stop it if it is playing). */
+  function playMotion(pane, id) {
+    const item = state.items.get(id);
+    if (!pane || !item || !item.motion) return;
+    if (playing && playing.id === id) {
+      stopMotion();
+      if (staleWhilePlaying) { staleWhilePlaying = false; render(); }
+      return;
+    }
+    stopMotion();
+    const video = h('video', { class: 'motion', muted: true, playsInline: true, preload: 'auto', src: motionUrl(id) });
+    video.muted = true;
+    const done = () => {
+      if (!playing || playing.video !== video) return;
+      stopMotion();
+      if (staleWhilePlaying) { staleWhilePlaying = false; render(); }
+    };
+    video.addEventListener('ended', done);
+    video.addEventListener('error', done);
+    pane.append(video);
+    pane.querySelector('.livechip')?.classList.add('playing');
+    playing = { id, video };
+    video.play().catch(done);
+  }
+
+  /** The motion action: the single view's photo, or the highlighted one in a comparison. */
+  function playFocused() {
+    if (state.view !== 'single' && state.view !== 'compare') return;
+    const ids = shownIds();
+    const k = state.view === 'single' ? 0 : Math.min(state.focusPane, ids.length - 1);
+    playMotion(root.querySelectorAll('.pane')[k], ids[k]);
+  }
+
   function decorate(pane, id, letter) {
     const item = state.items.get(id);
-    pane.querySelectorAll('.badge, .scorechip, .label').forEach((n) => n.remove());
+    pane.querySelectorAll('.badge, .scorechip, .label, .livechip').forEach((n) => n.remove());
     if (!item) return;
     if (item.mark !== 'none') pane.append(h('span', { class: `badge ${item.mark}` }, t(`mark.${item.mark}`)));
     if (item.score > 0) pane.append(h('span', { class: 'scorechip' }, t('grid.score', { score: item.score })));
+    if (item.motion && !pane.classList.contains('super')) {
+      const chip = h('button', {
+        class: `livechip${playing && playing.id === id ? ' playing' : ''}`,
+        title: t('viewer.live.help'),
+        onmousedown: (e) => e.stopPropagation(),
+        ondblclick: (e) => e.stopPropagation(),
+        onclick: (e) => { e.stopPropagation(); playMotion(pane, id); },
+      }, t('viewer.live'));
+      pane.append(chip);
+    }
     const at = state.order.indexOf(id);
     const text = t('viewer.label', { name: item.name, index: at + 1, total: state.order.length });
     pane.append(h('div', { class: 'label' }, letter ? h('span', { class: 'letter' }, letter) : null, text));
@@ -182,6 +239,8 @@ export function createViewer() {
     for (const id of loaded.keys()) if (!keep.has(id)) loaded.delete(id);
     keep.forEach(load);
     const mine = ++token;
+    if (playing) { playing.video.pause(); playing = null; }
+    staleWhilePlaying = false;
     clear(root);
     if (!ids.length) { root.append(h('div', { class: 'empty' }, t('viewer.nothing'))); return; }
     if (state.view === 'super' && ids.length >= 2) {
@@ -228,7 +287,7 @@ export function createViewer() {
   const off = [
     on('cursor', render),
     on('order', render),
-    on('items', render),
+    on('items', () => { if (playing) staleWhilePlaying = true; else render(); }),
     on('edited', refreshEdited),
     on('view', () => { if (cropping) cropping.cancel(); if (state.view !== 'grid') { zoom = 1; pan = { x: 0, y: 0 }; } render(); }),
     on('marks', () => {
@@ -259,7 +318,8 @@ export function createViewer() {
     step: (delta) => (state.view === 'single' ? setCursor(state.cursor + delta) : stepCompare(delta)),
     switchPane: () => focusPane(state.focusPane + 1),
     startCrop: startCropMode,
+    playMotion: playFocused,
     cropping: () => cropping,
-    destroy: () => { if (cropping) cropping.cancel(); off.forEach((f) => f()); window.removeEventListener('mouseup', onUp); window.removeEventListener('mousemove', onMove); },
+    destroy: () => { stopMotion(); if (cropping) cropping.cancel(); off.forEach((f) => f()); window.removeEventListener('mouseup', onUp); window.removeEventListener('mousemove', onMove); },
   };
 }

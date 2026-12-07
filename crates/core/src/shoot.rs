@@ -55,6 +55,7 @@ fn new_item(id: u32, s: scan::Scanned) -> Item {
         size: s.size,
         mtime: s.mtime,
         paired: s.paired,
+        motion: s.motion,
         mark: Mark::None,
         score: 0,
         hidden: false,
@@ -162,7 +163,7 @@ impl Shoot {
         let have_thumb: bool = thumb.exists();
         let mut meta: Option<Meta> = None;
         if !have_thumb || !have_meta {
-            match extract_preview(&path) {
+            match extract_preview(&path, imaging::THUMB_LONG_SIDE) {
                 Ok(pv) => {
                     let mut thumb_error: Option<String> = None;
                     if !have_thumb {
@@ -275,7 +276,7 @@ impl Shoot {
                     if producer.cancel.load(Ordering::Relaxed) {
                         return;
                     }
-                    let _ = tx.send(producer.process(w.0, &w.1, w.2, w.3, w.4, w.5, w.6));
+                    let _ = tx.send(crate::decode::background(|| producer.process(w.0, &w.1, w.2, w.3, w.4, w.5, w.6)));
                 });
             });
         });
@@ -416,6 +417,7 @@ impl Shoot {
             }
             let scanned: Vec<scan::Scanned> = scan::scan(&self.root, self.pair);
             let mut ready: Vec<(u32, String, u64, u64)> = Vec::new();
+            let mut motion_changed: bool = false;
             {
                 let mut items = self.items.write().unwrap();
                 let index: HashMap<String, usize> = items.iter().enumerate().map(|(i, it)| (it.rel_path.clone(), i)).collect();
@@ -423,6 +425,11 @@ impl Shoot {
                     match index.get(&s.rel_path) {
                         Some(&i) => {
                             if !items[i].pending {
+                                // A Live Photo's movie may land after its photo.
+                                if items[i].motion != s.motion && !items[i].gone {
+                                    items[i].motion = s.motion;
+                                    motion_changed = true;
+                                }
                                 continue;
                             }
                             // Ready once it has content and its size held still for one cycle.
@@ -433,6 +440,7 @@ impl Shoot {
                                 items[i].size = s.size;
                                 items[i].mtime = s.mtime;
                                 items[i].paired = s.paired;
+                                items[i].motion = s.motion;
                                 ready.push((items[i].id, s.rel_path, s.size, s.mtime));
                             }
                         }
@@ -445,8 +453,8 @@ impl Shoot {
                     }
                 }
             }
-            let mut batch: Vec<Processed> = ready.iter().map(|r| self.process(r.0, &r.1, r.2, r.3, false, true, true)).collect();
-            let any: bool = !batch.is_empty();
+            let mut batch: Vec<Processed> = ready.iter().map(|r| crate::decode::background(|| self.process(r.0, &r.1, r.2, r.3, false, true, true))).collect();
+            let any: bool = !batch.is_empty() && !motion_changed;
             self.flush(&mut batch);
             if !any {
                 self.emit_progress();
@@ -631,13 +639,22 @@ impl Shoot {
         Ok((self.root.join(&item.rel_path), item.size, item.mtime))
     }
 
+    /// Where a Live Photo's motion clip is.
+    pub fn motion_path(&self, id: u32) -> Result<PathBuf> {
+        let _ = self.locate(id)?;
+        let items = self.items.read().unwrap();
+        let item: &Item = items.get(id as usize).ok_or_else(|| anyhow!("no photo with id {id}"))?;
+        let rel: &str = item.motion.as_deref().ok_or_else(|| anyhow!("{} is not a Live Photo", item.name))?;
+        Ok(self.root.join(rel))
+    }
+
     pub(crate) fn thumb_plain(&self, id: u32) -> Result<Vec<u8>> {
         let (path, size, mtime) = self.locate(id)?;
         let cached: PathBuf = cache::thumb_path(&path, size, mtime);
         if let Some(bytes) = cache::read(&cached) {
             return Ok(bytes);
         }
-        let pv: Preview = extract_preview(&path)?;
+        let pv: Preview = extract_preview(&path, imaging::THUMB_LONG_SIDE)?;
         let bytes: Vec<u8> = imaging::thumbnail(&pv)?;
         let _ = cache::write(&cached, &bytes);
         Ok(bytes)
@@ -646,15 +663,17 @@ impl Shoot {
     /// Screen-sized preview: long side at least `long` pixels, upright.
     pub(crate) fn view_plain(&self, id: u32, long: u32) -> Result<Vec<u8>> {
         let (path, _, _) = self.locate(id)?;
-        imaging::sized_preview(&extract_preview(&path)?, long.clamp(128, 12000))
+        let long: u32 = long.clamp(128, 12000);
+        imaging::sized_preview(&extract_preview(&path, long)?, long)
     }
 
-    /// The whole embedded preview, for zooming to 100%.
+    /// The whole embedded preview (or, for a photo macOS decodes, the whole photo), for zooming
+    /// to 100%.
     pub(crate) fn full_plain(&self, id: u32) -> Result<Vec<u8>> {
         let (path, _, _) = self.locate(id)?;
-        let pv: Preview = extract_preview(&path)?;
+        let pv: Preview = extract_preview(&path, 0)?;
         // A plain JPEG goes out byte-for-byte (phone JPEGs hold extra images at fixed offsets).
-        if matches!(crate::preview::extension(&path).as_str(), "jpg" | "jpeg") || pv.orientation == 1 {
+        if crate::formats::of_path(&path).map_or(false, |f| f.kind == "jpeg") || pv.orientation == 1 {
             return Ok(pv.jpeg);
         }
         Ok(with_orientation(&pv.jpeg, pv.orientation))

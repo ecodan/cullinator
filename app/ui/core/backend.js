@@ -33,6 +33,11 @@ export function imageUrl(kind, id, long, edit) {
   return `${base}/img/${kind}/${id}${tail}?g=${generation}${edit ? `&e=${edit}` : ''}`;
 }
 
+/** URL of a Live Photo's motion clip (served in byte ranges, as video players need). */
+export function motionUrl(id) {
+  return `${isTauri ? 'cull://localhost' : ''}/motion/${id}?g=${generation}`;
+}
+
 export function pluginUrl(id, file) {
   return `${isTauri ? 'cull://localhost' : ''}/plugin/${id}/${file}`;
 }

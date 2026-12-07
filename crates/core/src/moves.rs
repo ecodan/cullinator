@@ -151,11 +151,15 @@ impl Shoot {
             let start: usize = listing.partition_point(|(n, _)| n.as_str() < prefix.as_str());
             for (name, path) in listing[start..].iter().take_while(|(n, _)| n.starts_with(&prefix)) {
                 let ext: &str = name.rsplit('.').next().unwrap_or("");
-                let photo: bool = crate::preview::RAW_EXTENSIONS.contains(&ext) || crate::preview::JPEG_EXTENSIONS.contains(&ext);
+                let photo: bool = crate::formats::cullable(ext);
                 let rest: &str = &name[prefix.len()..];
                 let main_name: String = format!("{}.", main.file_name().and_then(|n| n.to_str()).unwrap_or("").to_lowercase());
                 // `a.on1` and `a.nef.xmp` belong to `a.nef`; `a.v2.xmp` belongs to another photo.
                 let ours: bool = !rest.contains('.') || name.starts_with(&main_name);
+                // A Live Photo's movie goes only with the photo that owns it (see `scan`).
+                if crate::formats::is_motion(ext) && item.motion.as_deref().map_or(true, |m| self.root.join(m) != *path) {
+                    continue;
+                }
                 if ours && !photo && !sources.contains(path) {
                     sources.push(path.clone());
                 }
@@ -213,6 +217,10 @@ impl Shoot {
                 item.paired = item.paired.as_ref().and_then(|_| {
                     files.get(1).and_then(|f| f.1.strip_prefix(root).ok()).map(|r| r.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<String>>().join("/"))
                 });
+                // A Live Photo's motion clip went with it (`files_of`); follow it.
+                if let Some(m) = item.motion.clone() {
+                    item.motion = followed(&m, &self.root, root, files.iter().map(|(a, b)| (a.as_path(), b.as_path())));
+                }
             }
             None => {
                 // The keep/skip/dump mark does not follow the photo; stars live on in its sidecar.
@@ -250,7 +258,14 @@ impl Shoot {
                     item.rel_path = fr.clone();
                     item.folder = fr.rfind('/').map(|k| fr[..k].to_string()).unwrap_or_default();
                     item.gone = false;
-                    let _ = &root;
+                    let back = || rows.iter().map(|(f, t, _, _)| (t.as_path(), f.as_path()));
+                    for rel in [&mut item.paired, &mut item.motion] {
+                        if let Some(r) = rel.clone() {
+                            if let Some(now) = followed(&r, &self.root, &root, back()) {
+                                *rel = Some(now);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -268,4 +283,14 @@ impl Shoot {
         self.bus.emit(Event::ItemsChanged);
         Ok(restored)
     }
+}
+
+/// Where the file at `rel` (relative to the shoot at `shoot_root`, which canonicalises to `root`)
+/// ended up, given the (from, to) of the files moved; `None` if it was not among them or left
+/// the shoot.
+fn followed<'a>(rel: &str, shoot_root: &Path, root: &Path, moved: impl Iterator<Item = (&'a Path, &'a Path)>) -> Option<String> {
+    let (plain, canonical): (PathBuf, PathBuf) = (shoot_root.join(rel), root.join(rel));
+    let (_, to) = moved.into_iter().find(|(from, _)| *from == plain || *from == canonical)?;
+    let inside: &Path = to.strip_prefix(root).or_else(|_| to.strip_prefix(shoot_root)).ok()?;
+    Some(inside.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<String>>().join("/"))
 }

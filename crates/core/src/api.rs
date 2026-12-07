@@ -359,7 +359,7 @@ impl Core {
             }
             Request::OrganizeStatus => Ok(self.organize.status()),
             Request::OrganizeTry { rules, captured, camera, stars, ext, text } => {
-                let c = crate::organize::rules::Candidate { captured: if captured.len() == 16 { format!("{}:00", captured.replace(' ', "T")) } else { captured.replace(' ', "T") }, make: None, model: Some(camera).filter(|m| !m.is_empty()), kind: if matches!(ext.as_str(), "jpg" | "jpeg" | "") { "jpeg".into() } else { "raw".into() }, ext, stars };
+                let c = crate::organize::rules::Candidate { captured: if captured.len() == 16 { format!("{}:00", captured.replace(' ', "T")) } else { captured.replace(' ', "T") }, make: None, model: Some(camera).filter(|m| !m.is_empty()), kind: if ext.is_empty() { "jpeg".into() } else { crate::formats::kind_of(&ext).unwrap_or("raw").into() }, ext, stars };
                 Ok(json!({ "decision": crate::organize::rules::decide(&rules, &c, &text), "problems": crate::organize::rules::check(&rules) }))
             }
             Request::OrganizeTemplates => Ok(json!({ "templates": crate::organize::rules::templates().into_iter().map(|(id, rules)| json!({ "id": id, "rules": rules })).collect::<Vec<_>>() })),
@@ -447,6 +447,12 @@ impl Core {
             other => return Err(format!("unknown image kind {other}")),
         };
         result.map_err(|e| format!("{e:#}"))
+    }
+
+    /// A Live Photo's motion clip, or the part of it an HTTP `Range` header asks for.
+    pub fn motion(&self, id: u32, range: Option<&str>) -> Result<crate::clip::Clip, String> {
+        let path: std::path::PathBuf = self.need_shoot()?.motion_path(id).map_err(|e| format!("{e:#}"))?;
+        crate::clip::read(&path, range).map_err(|e| format!("{e:#}"))
     }
 
     /// A file from an enabled plugin's folder.

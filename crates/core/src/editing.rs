@@ -219,9 +219,11 @@ impl Shoot {
         }
     }
 
-    fn preview(&self, id: u32) -> Result<Preview> {
+    /// The picture geometry-only edits are drawn on, with enough pixels for an edited long side
+    /// of `min_long` (0 = all there are).
+    fn preview(&self, id: u32, e: &Edit, min_long: u32) -> Result<Preview> {
         let (path, _, _) = self.locate(id)?;
-        extract_preview(&path)
+        extract_preview(&path, imaging::source_long(e, min_long))
     }
 
     pub fn thumb(&self, id: u32) -> Result<Vec<u8>> {
@@ -240,9 +242,9 @@ impl Shoot {
                 return Ok(b);
             }
             // Not developed: show geometry only, and don't cache it as the edited thumbnail.
-            return imaging::thumbnail_edited(&self.preview(id)?, &e);
+            return imaging::thumbnail_edited(&self.preview(id, &e, imaging::THUMB_LONG_SIDE)?, &e);
         }
-        let bytes: Vec<u8> = imaging::thumbnail_edited(&self.preview(id)?, &e)?;
+        let bytes: Vec<u8> = imaging::thumbnail_edited(&self.preview(id, &e, imaging::THUMB_LONG_SIDE)?, &e)?;
         let _ = cache::write(&cached, &bytes);
         Ok(bytes)
     }
@@ -259,7 +261,7 @@ impl Shoot {
                 return Ok(b);
             }
         }
-        imaging::sized_edited(&self.preview(id)?, &e, long)
+        imaging::sized_edited(&self.preview(id, &e, long)?, &e, long)
     }
 
     pub fn full(&self, id: u32) -> Result<Vec<u8>> {
@@ -270,6 +272,6 @@ impl Shoot {
         if let Some(b) = e.has_tone().then(|| self.develop(id, &e, 0, false)).flatten() {
             return Ok(b);
         }
-        imaging::sized_edited(&self.preview(id)?, &e, u32::MAX / 4)
+        imaging::sized_edited(&self.preview(id, &e, 0)?, &e, u32::MAX / 4)
     }
 }

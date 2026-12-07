@@ -4,14 +4,15 @@ Guidance for coding agents (and humans) working on Cullinator. Read it before ch
 the rules near the end are the ones that are easy to break.
 
 ## What this is
-Cullinator is a macOS photo-culling app for large raw shoots (Canon CR3/CR2, Nikon NEF, Sony
-ARW, JPEG). It has three tabs: **Import** (card → folder, with verified copies), **Cull**
+Cullinator is a macOS photo-culling app for large raw shoots and phone photos (Canon CR3/CR2,
+Nikon NEF, Sony ARW, DNG, JPEG, HEIC/HEIF, Live Photos). It has three tabs: **Import** (card → folder, with verified copies), **Cull**
 (grid, single, compare and superimpose views; keep/dump/skip marks and scores; quick edits)
 and **Organize** (file keepers by rules, remove dumps). It also has an optional AI
 **Assistant** and a `cull` CLI that exposes the same features.
 
 The guiding constraints:
 - **Speed first.** Browsing uses the camera's embedded JPEG preview and never decodes raw data.
+  Only formats without one (HEIC, a DNG with just a thumbnail) are decoded, by macOS.
 - **Never modify a photo file.**
 - **Stay editor-agnostic.** Anything handed to other editors goes in standard XMP sidecars.
 
@@ -55,8 +56,16 @@ The core owns all state and file access; front ends hold only a view.
     and events via `subscribe()`.
   - `shoot.rs` is one open folder: scan, the background thumbnail/metadata worker, marks,
     queries.
-  - `preview.rs` extracts the camera's embedded JPEG, and `imaging.rs` sends it at the
-    requested size.
+  - `formats.rs` is the one table of file formats: extensions, kind (`raw`/`jpeg`/`heic`/
+    `image`/`video`), whether Cull shows it, how to read a preview, Import's ranking. Scan,
+    Import, Organize, moves and previews all ask it.
+  - `preview.rs` gets the picture to show by trying the format's readers in order: the
+    camera's embedded JPEG, the file itself for a JPEG, or `decode.rs` (the ImageIO helper
+    `helper/decode.swift`, a small pool of processes) for HEIC and raws without a usable
+    preview. `imaging.rs` sends it at the requested size.
+  - Live Photos: `scan.rs` sets an item's `motion` when a same-named MOV/MP4 sits beside it;
+    `clip.rs` serves it in byte ranges (`Core::motion`), at `/motion/<id>` (server) and
+    `cull://localhost/motion/<id>` (app). WebKit video needs the ranges.
   - State is SQLite in `state.rs`, stored at `<folder>/.cullinator/state.sqlite`, or under
     Application Support when the folder is read-only or on a network volume.
   - Other modules: `xmp.rs` (sidecars), `settings.rs`, `cache.rs` (thumbnail cache, safe to
@@ -121,7 +130,8 @@ The core owns all state and file access; front ends hold only a view.
     highlights, shadows, and temperature/tint as offsets from the camera's own values. A
     `Partial` is a change: absolute values, or relative `_by` values.
   - `editing.rs` (`impl Shoot`) handles drafts, saving, undo, and drawing edited photos.
-  - `develop.rs` talks to the long-lived Core Image helper, `helper/develop.swift`.
+  - `develop.rs` talks to the long-lived Core Image helper, `helper/develop.swift`, through
+    `helper_io.rs` (shared by all helpers: wire protocol, timeouts, restarts).
 - How a photo is drawn:
   - Unedited photos take the plain embedded-preview path.
   - Edits that only change geometry are drawn in Rust on the embedded preview.
@@ -139,6 +149,19 @@ The core owns all state and file access; front ends hold only a view.
   (13).
 - If `swiftc` is missing, it builds empty helpers and the feature reports itself unavailable.
   Guard any newer API with `#available`.
+
+**Adding a file format**
+- Add a row to `FORMATS` in `formats.rs`. If an existing `Reader` can read it (`Tiff` for most
+  TIFF-based raws, `System` for anything macOS opens), that is all; set `cull: true` once it
+  has been tried on real files.
+- A new way of getting pixels is a new `Reader` variant and a function in `preview.rs`. It
+  must return the stored pixels plus the EXIF orientation (not turned upright), and
+  `Preview.width/height` must be the size `full` sends.
+- Camera fields come from `exif.rs` (`read_exif` dispatches by extension).
+- UI: a `grid.kind.<kind>` and `filter.kind.<kind>` string, and the kind in the filter list in
+  `modules/cull/panels.js`.
+- Tests: synthetic fixtures only (`crates/core/tests/fixtures/`, made by `make_heic.swift` and
+  ffmpeg), never real camera or phone files.
 
 ## Conventions
 
@@ -209,6 +232,9 @@ Each of these was measured as a large slowdown when broken.
 
 ## Status and known gaps
 - CR3 support hasn't been verified against a real sample file.
+- HEIC, DNG (iPhone ProRAW) and Live Photos have been tested with synthetic files only, not with
+  files from an iPhone or a camera. Real Live Photo movies are HEVC; playback relies on
+  WebKit's HEVC support.
 - Which editors honour the XMP hand-off (orientation, crop, exposure) is still being checked.
   `edit::crop_to_sidecar_frame` is the identity until it is.
 - Builds are ad-hoc signed (no Developer ID). Releases are one universal build (Apple Silicon and Intel), made by `.github/workflows/release.yml` when a `v*` tag is pushed; the tag must match `version` in `tauri.conf.json`. Building the Intel half needs `nasm` (`brew install nasm`).

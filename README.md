@@ -2,13 +2,15 @@
 
 # Cullinator
 
-**Fast photo culling for large raw shoots on the Mac.** Copy a card in, flick through
-thousands of frames, keep the few that matter, and file them away, without waiting on
+**Fast photo culling on the Mac, for camera and phone photos alike.** Copy a card in, flick
+through thousands of frames, keep the few that matter, and file them away, without waiting on
 previews or importing into a catalog first.
 
 - **Instant browsing.** Cullinator shows the JPEG preview each camera embeds in its raw
   files, so moving between frames takes milliseconds. Raw data is decoded only when you zoom
-  to 100% or make a tonal edit.
+  to 100% or make a tonal edit. JPEGs and iPhone HEIC photos are shown as they are.
+- **Live Photos.** A photo with its motion clip beside it is marked LIVE; press **L** to watch
+  the motion. The clip always travels with its photo.
 - **Your files stay yours.** Photos are never modified. Marks live in a small database next
   to the shoot. Star ratings and simple edits go into standard `.xmp` sidecars, which other
   editors can read.
@@ -22,8 +24,9 @@ previews or importing into a catalog first.
   you can Undo. It works with Anthropic, OpenAI or a local Ollama model, using your own key.
 - **A command line too.** `cull` does everything the app does, so you can script it.
 
-Supported: Canon CR3/CR2, Nikon NEF, Sony ARW and JPEG. Import also copies HEIC and video.
-CR3 has not yet been checked against a real sample file; reports are welcome.
+Supported in Cull: Canon CR3/CR2, Nikon NEF, Sony ARW, DNG (including iPhone ProRAW), JPEG,
+and HEIC/HEIF (iPhone, and cameras that shoot HEIF). Import also copies other images and
+video. CR3 has not yet been checked against a real sample file; reports are welcome.
 
 ## Install
 

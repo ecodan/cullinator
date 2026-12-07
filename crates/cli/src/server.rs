@@ -1,4 +1,4 @@
-//! Localhost HTTP front for the core: static web UI, `/api`, `/img`, `/plugin`, `/events`.
+//! Localhost HTTP front for the core: static web UI, `/api`, `/img`, `/motion`, `/plugin`, `/events`.
 //! This is the seed of the later remote UI. It listens on 127.0.0.1 only and, so that other
 //! web pages and other users of this computer cannot drive it, checks the Host and Origin
 //! headers and requires a per-launch token (given in the printed URL, then kept in a cookie).
@@ -72,10 +72,30 @@ struct Reply {
     cache: &'static str,
     body: Vec<u8>,
     set_cookie: Option<String>,
+    /// More header lines, each ending in CRLF.
+    extra: String,
 }
 
 fn bytes(body: Vec<u8>, ctype: &'static str, cache: &'static str) -> Reply {
-    Reply { status: 200, ctype, cache, body, set_cookie: None }
+    Reply { status: 200, ctype, cache, body, set_cookie: None, extra: String::new() }
+}
+
+/// A Live Photo's motion clip, in the byte range asked for (video players need ranges).
+fn motion(core: &Arc<Core>, id: &str, range: Option<&str>) -> Reply {
+    let Ok(id) = id.parse::<u32>() else { return error(400, "bad id") };
+    match core.motion(id, range) {
+        Ok(clip) => {
+            let mut r: Reply = bytes(Vec::new(), clip.content_type, "private, max-age=3600");
+            r.extra = "Accept-Ranges: bytes\r\n".into();
+            if !clip.satisfiable || clip.partial {
+                r.status = if clip.satisfiable { 206 } else { 416 };
+                r.extra.push_str(&format!("Content-Range: {}\r\n", clip.content_range()));
+            }
+            r.body = clip.body;
+            r
+        }
+        Err(e) => error(404, &e),
+    }
 }
 
 /// 16 random bytes from the system, as hex.
@@ -139,7 +159,7 @@ fn static_file(ui: &Path, url_path: &str) -> Reply {
     }
 }
 
-fn route(core: &Arc<Core>, log: &Arc<EventLog>, ui: &Path, method: &str, url: &str, body: &[u8]) -> Reply {
+fn route(core: &Arc<Core>, log: &Arc<EventLog>, ui: &Path, method: &str, url: &str, body: &[u8], range: Option<&str>) -> Reply {
     let (path, query) = url.split_once('?').unwrap_or((url, ""));
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     match (method, parts.as_slice()) {
@@ -158,6 +178,7 @@ fn route(core: &Arc<Core>, log: &Arc<EventLog>, ui: &Path, method: &str, url: &s
                 Err(e) => error(404, &e),
             }
         }
+        ("GET", ["motion", id]) => motion(core, id, range),
         ("GET", ["plugin", id, rest @ ..]) if !rest.is_empty() => {
             let rel: String = rest.join("/");
             match core.plugin_file(id, &rel) {
@@ -187,6 +208,7 @@ fn handle(stream: TcpStream, core: &Arc<Core>, log: &Arc<EventLog>, ui: &Path, g
     let (Some(method), Some(url)) = (parts.next().map(str::to_string), parts.next().map(str::to_string)) else { return Ok(()) };
     let mut content_length: usize = 0;
     let (mut host, mut origin, mut cookie, mut header_token): (Option<String>, Option<String>, Option<String>, Option<String>) = (None, None, None, None);
+    let mut range: Option<String> = None;
     loop {
         let mut header: String = String::new();
         if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
@@ -200,6 +222,7 @@ fn handle(stream: TcpStream, core: &Arc<Core>, log: &Arc<EventLog>, ui: &Path, g
                 "origin" => origin = Some(value),
                 "cookie" => cookie = Some(value),
                 "x-cull-token" => header_token = Some(value),
+                "range" => range = Some(value),
                 _ => {}
             }
         }
@@ -212,7 +235,7 @@ fn handle(stream: TcpStream, core: &Arc<Core>, log: &Arc<EventLog>, ui: &Path, g
     let reply: Reply = match guard.check(host.as_deref(), origin.as_deref(), cookie.as_deref(), header_token.as_deref(), &url) {
         Err(why) => error(403, why),
         Ok(set) => {
-            let mut r: Reply = route(core, log, ui, &method, &url, &body);
+            let mut r: Reply = route(core, log, ui, &method, &url, &body, range.as_deref());
             if set {
                 r.set_cookie = Some(format!("cull_token={}; Path=/; HttpOnly; SameSite=Strict", guard.token));
             }
@@ -221,6 +244,8 @@ fn handle(stream: TcpStream, core: &Arc<Core>, log: &Arc<EventLog>, ui: &Path, g
     };
     let reason: &str = match reply.status {
         200 => "OK",
+        206 => "Partial Content",
+        416 => "Range Not Satisfiable",
         400 => "Bad Request",
         404 => "Not Found",
         403 => "Forbidden",
@@ -230,9 +255,10 @@ fn handle(stream: TcpStream, core: &Arc<Core>, log: &Arc<EventLog>, ui: &Path, g
     let mut out: &TcpStream = &stream;
     write!(
         out,
-        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: {}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n{}Connection: close\r\n\r\n",
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nCache-Control: {}\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n{}{}Connection: close\r\n\r\n",
         reply.status, reason, reply.ctype, reply.body.len(), reply.cache,
-        reply.set_cookie.as_ref().map(|c| format!("Set-Cookie: {c}\r\n")).unwrap_or_default()
+        reply.set_cookie.as_ref().map(|c| format!("Set-Cookie: {c}\r\n")).unwrap_or_default(),
+        reply.extra
     )?;
     out.write_all(&reply.body)?;
     out.flush()
@@ -288,6 +314,8 @@ mod tests {
         let px: Vec<u8> = (0..w * h).flat_map(|i| [(i % 255) as u8, 90, 160, 255]).collect();
         let jpeg = turbojpeg::compress(turbojpeg::Image { pixels: px.as_slice(), width: w, pitch: w * 4, height: h, format: turbojpeg::PixelFormat::RGBA }, 85, turbojpeg::Subsamp::Sub2x2).unwrap();
         std::fs::write(shoot.path().join("a.jpg"), &jpeg[..]).unwrap();
+        // A Live Photo's motion clip (any bytes: only its name makes it one).
+        std::fs::write(shoot.path().join("a.mov"), b"0123456789").unwrap();
         let ui = tempfile::tempdir().unwrap();
         std::fs::write(ui.path().join("index.html"), "<p>hi</p>").unwrap();
         std::fs::write(ui.path().join("app.js"), "export {}").unwrap();
@@ -342,6 +370,16 @@ mod tests {
         assert!(get("/img/thumb/x", cookie).0.starts_with("HTTP/1.1 400"));
         assert!(get("/img/thumb/99", cookie).0.starts_with("HTTP/1.1 404"));
         assert!(get("/plugin/nope/index.js", cookie).0.starts_with("HTTP/1.1 404"));
+        // The motion clip, whole and in the ranges a video player asks for.
+        let (head, body) = get("/motion/0", cookie);
+        assert!(head.starts_with("HTTP/1.1 200") && head.contains("video/quicktime") && head.contains("Accept-Ranges: bytes"), "{head}");
+        assert_eq!(body, b"0123456789");
+        let (head, body) = get("/motion/0", &format!("{cookie}Range: bytes=2-5\r\n"));
+        assert!(head.starts_with("HTTP/1.1 206") && head.contains("Content-Range: bytes 2-5/10"), "{head}");
+        assert_eq!(body, b"2345");
+        let head = get("/motion/0", &format!("{cookie}Range: bytes=50-\r\n")).0;
+        assert!(head.starts_with("HTTP/1.1 416") && head.contains("Content-Range: bytes */10"), "{head}");
+        assert!(get("/motion/x", cookie).0.starts_with("HTTP/1.1 400"));
         let events: Value = serde_json::from_slice(&get("/events?since=0", cookie).1).unwrap();
         assert!(events["seq"].as_u64().unwrap() > 0 && !events["events"].as_array().unwrap().is_empty(), "{events}");
         let seq: u64 = events["seq"].as_u64().unwrap();

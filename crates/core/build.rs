@@ -1,12 +1,13 @@
 //! Compiles the on-device helpers (macOS only) and embeds them: `vision.swift` (local image
-//! recognition) and `develop.swift` (Core Image develop for quick edits). If `swiftc` is missing
+//! recognition), `develop.swift` (Core Image develop for quick edits) and `decode.swift` (ImageIO
+//! decode of HEIC and other photos without an embedded preview). If `swiftc` is missing
 //! a helper is embedded empty and its feature is simply unavailable.
 use std::path::PathBuf;
 use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    for (src, name, what) in [("helper/vision.swift", "cullinator-vision", "local image recognition"), ("helper/develop.swift", "cullinator-develop", "tonal quick edits")] {
+    for (src, name, what) in [("helper/vision.swift", "cullinator-vision", "local image recognition"), ("helper/develop.swift", "cullinator-develop", "tonal quick edits"), ("helper/decode.swift", "cullinator-decode", "HEIC and other system-decoded photos")] {
         println!("cargo:rerun-if-changed={src}");
         let out: PathBuf = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join(name);
         let _ = std::fs::remove_file(&out);

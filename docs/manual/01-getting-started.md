@@ -25,7 +25,7 @@ Cullinator works on one folder of photos at a time, and reads the photos where t
 - Press **Cmd+O**, or click **Open folder…**. Type or paste a folder path and press **Go**, or browse: **↑ Up one level** and click a sub-folder, then **Open this folder**.
 - Recently opened folders are listed on the empty Cull screen.
 
-The folder is read including all its sub-folders. A raw file and a JPEG with the same name are treated as one photo (one tile, one mark) unless you turn that off in Settings.
+The folder is read including all its sub-folders. A raw file and a JPEG or HEIF with the same name are treated as one photo (one tile, one mark) unless you turn that off in Settings.
 
 A card is only ever a source for **Import**. Cull your photos after importing them to a folder on disk.
 
@@ -84,7 +84,7 @@ Open **Settings** (the tab at the right end, or **Cmd+,**).
 |---|---|
 | **Keyboard** | Search every action, click a key to change it, **Add…** more keys, **Clear**, **Reset**, **Reset all**. See [chapter 8](08-keyboard-shortcuts.md). |
 | **Appearance and language** | **Theme** (Dark, Light, Match the system), **Background behind photos** (Neutral grey is recommended for judging colour; Black; White; Follow the theme), **Text size**, **Language** (English only for now), **Dates and times** (Match the system, or ISO such as 2025-09-04 06:54:01). |
-| **Files and safety** | **Write star ratings to .xmp sidecar files** (on by default), **Treat a raw and its JPEG as one photo** (applies the next time a folder is opened or refreshed), **Thumbnail cache limit** (0.5, 1, 2, 5 or 10 GB), a **Clear thumbnails** button with current usage, and where this folder's marks are saved. |
+| **Files and safety** | **Write star ratings to .xmp sidecar files** (on by default), **Treat a raw and its JPEG or HEIF as one photo** (applies the next time a folder is opened or refreshed), **Thumbnail cache limit** (0.5, 1, 2, 5 or 10 GB), a **Clear thumbnails** button with current usage, and where this folder's marks are saved. |
 | **Assistant** | Everything the Assistant has been told to remember, each with a **Forget** button. Provider and key are set from the Assistant tab. |
 | **Plugins** | Tick to enable a plugin, then **Reload to apply plugin changes**. Plugins can read and mark everything in the open folder, so enable only ones you trust. |
 

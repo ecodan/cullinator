@@ -1218,7 +1218,7 @@ dependencies = [
 
 [[package]]
 name = "cullinator"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cullinator-core",
  "rayon",
@@ -1230,7 +1230,7 @@ dependencies = [
 
 [[package]]
 name = "cullinator-cli"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "cullinator-core",
  "serde_json",
@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "cullinator-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "blake3",

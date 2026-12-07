@@ -14,7 +14,7 @@ The file could not be opened or its preview could not be read. The Details panel
 The file is empty or incomplete, usually because it is being copied into the folder. It appears when the copy finishes. The status bar shows how many are still copying. If a copy was interrupted, **Refresh folder** (Cmd+R) after it is complete.
 
 **My files are not shown at all.**
-Cull shows raw files (Canon CR3 and CR2, Nikon NEF, Sony ARW) and JPEG files. HEIC, PNG, TIFF and video can be imported and renamed, but they do not appear in Cull. Folders whose names begin with a dot are skipped.
+Cull shows raw files (Canon CR3 and CR2, Nikon NEF, Sony ARW, DNG), JPEG and HEIC/HEIF files. PNG, TIFF, other raw formats and stand-alone video can be imported and renamed, but they do not appear in Cull. Folders whose names begin with a dot are skipped.
 
 **Canon CR3 files.**
 Support for CR3 is written but has **not yet been verified** with real files. If CR3 previews fail to appear, that is a known gap; please report it.
@@ -22,8 +22,11 @@ Support for CR3 is written but has **not yet been verified** with real files. If
 **Some Sony photos look soft at 100%.**
 Cullinator shows the preview the camera embeds in the raw file. Some cameras embed only a small preview (for example about 1.6 to 1.9 megapixels on some Sony bodies), so 100% is the preview's size, not the sensor's. Judge critical focus in your editor.
 
+**A Live Photo shows no LIVE badge.**
+The movie must sit in the same folder with exactly the same name (`IMG_1234.HEIC` and `IMG_1234.MOV`). Photos exported from the Photos app as edited versions lose their movie; use **File → Export → Export Unmodified Original** to keep both.
+
 **A raw and a JPEG appear as one photo.**
-That is the default: files with the same name are one photo, with one mark, moved together. To see them separately turn off **Treat a raw and its JPEG as one photo** in Settings, then open or refresh the folder.
+That is the default: files with the same name (a raw with its JPEG or HEIF) are one photo, with one mark, moved together. To see them separately turn off **Treat a raw and its JPEG or HEIF as one photo** in Settings, then open or refresh the folder.
 
 **Exposure, highlights and so on are greyed out.**
 Tonal edits need Apple's Core Image and a camera it supports. The panel gives the reason for that photo ("Exposure and colour can't be changed for this photo: ..."). Rotate, straighten and crop still work.

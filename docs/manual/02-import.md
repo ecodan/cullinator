@@ -28,7 +28,7 @@ Import copies photos and video from a memory card (or any folder) into a folder 
 - **Other files** (for example the card's `PRIVATE` or `AVCHD` structures, which break if renamed) are copied unrenamed into a folder called `_card files` in the destination, so that a verified import covers the whole card. Untick **Also copy files that are not photos or video** to skip them.
 - System junk such as `._*` files, `.Trashes`, `.Spotlight-V100` and `.DS_Store` is ignored.
 
-HEIC and video get correct names and are copied, but the Cull tab shows only raw and JPEG files.
+The Cull tab shows raw files, DNG, JPEG and HEIC. Other images (PNG, TIFF...) and stand-alone videos get correct names and are copied, but do not appear in Cull. A Live Photo's movie stays with its photo and can be played in Cull.
 
 ## Names
 

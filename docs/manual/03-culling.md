@@ -2,6 +2,8 @@
 
 The **2 Cull** tab is where you look through a folder and decide what to keep. It never decodes raw sensor data while you browse: it shows the full-size JPEG preview that the camera embeds in every raw file. That is why the grid appears at once and photos open without waiting.
 
+It shows raw files (Canon CR3 and CR2, Nikon NEF, Sony ARW, DNG), JPEG, and HEIC/HEIF. HEIC photos (the iPhone's usual format) are decoded by macOS, which takes a moment longer per photo the first time; thumbnails are kept afterwards. A DNG whose embedded preview is small (some converters write only a thumbnail) is decoded by macOS too.
+
 ## Opening and refreshing
 
 Open a folder with **Cmd+O** (see [chapter 1](01-getting-started.md)). The grid appears immediately with placeholders and fills in as thumbnails are prepared (the status bar shows "Preparing thumbnails"). Thumbnails are cached, so a folder you have opened before appears faster.
@@ -21,7 +23,11 @@ Choose a view with the buttons at the top or the keys shown below.
 | **Compare** | Put two to four photos side by side with linked zoom and pan. | **C** |
 | **Superimpose** | Overlay two photos and flip between them or blend them. | **O** |
 
-In the grid, a small label shows **RAW**, **JPEG** or **RAW+JPEG** (a pair), the score, the mark, and an **Edited** badge for photos with quick edits.
+In the grid, a small label shows **RAW**, **JPEG**, **HEIC**, **RAW+JPEG** or **RAW+HEIF** (a pair), the score, the mark, an **Edited** badge for photos with quick edits, and a **LIVE** badge for Live Photos.
+
+### Live Photos
+
+A Live Photo is a photo with a short movie of the same name beside it (`IMG_1234.HEIC` and `IMG_1234.MOV`, as an iPhone or **Export Unmodified Original** in Photos gives them). In the single view or a comparison, press **L** or click the **LIVE** badge to play the motion over the photo, once and without sound; the photo shows again when it ends. Press **L** again to stop early. The movie moves, and goes to the Trash, together with its photo.
 
 ### Choosing photos
 
@@ -91,7 +97,7 @@ The left panel narrows what the grid shows. Filters combine. Boxes within one gr
 | **Last import** | Only the photos the most recent import brought in (appears when there was one). |
 | **Hidden photos** | Include hidden photos again. |
 | **Camera** | Tick the camera models in this folder. |
-| **File type** | **Raw** or **JPEG**. |
+| **File type** | **Raw**, **JPEG** or **HEIC**. |
 
 **Clear** next to a group removes its ticks. Keys: **Shift+E** shows all marks; **Shift+U**, **Shift+A**, **Shift+D**, **Shift+S** tick or untick Unmarked, Keep, Dump, Skip.
 

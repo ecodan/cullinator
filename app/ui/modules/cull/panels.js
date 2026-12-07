@@ -84,7 +84,7 @@ export function renderLeft(container) {
         h('span', { class: 'name' }, t('filter.hidden')), h('span', { class: 'count' }, formatNumber(state.counts.hidden)))));
     }
     if (cameras.size) out.push(checks(t('filter.camera'), 'cameras', [...cameras.keys()].sort().map((c) => [c, c, cameras.get(c)])));
-    out.push(checks(t('filter.kind'), 'kinds', ['raw', 'jpeg'].filter((k) => kinds.has(k)).map((k) => [k, t(`filter.kind.${k}`), kinds.get(k)])));
+    out.push(checks(t('filter.kind'), 'kinds', ['raw', 'jpeg', 'heic'].filter((k) => kinds.has(k)).map((k) => [k, t(`filter.kind.${k}`), kinds.get(k)])));
     return out.filter(Boolean);
   }
 

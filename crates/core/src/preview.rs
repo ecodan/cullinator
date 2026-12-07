@@ -1,19 +1,24 @@
-//! Pulls the JPEG preview a camera embeds in each raw file. Raw sensor data is never decoded.
+//! Gets a JPEG to show for each photo: the preview a camera embeds in its raw files (raw sensor
+//! data is never decoded for browsing), the file itself for a JPEG, or a decode by macOS for HEIC
+//! and for raws without a usable preview. Which, and in what order, comes from `formats`.
+use crate::formats::{self, Reader};
 use anyhow::{anyhow, bail, Context, Result};
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::fs::File;
-use std::path::Path;
-
-pub const RAW_EXTENSIONS: [&str; 4] = ["cr3", "cr2", "nef", "arw"];
-pub const JPEG_EXTENSIONS: [&str; 2] = ["jpg", "jpeg"];
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 /// How much of a file's start is read to find its directories.
 pub(crate) const HEAD_BYTES: usize = 512 * 1024;
 
+#[derive(Clone)]
 pub struct Preview {
     pub jpeg: Vec<u8>,
     /// EXIF orientation of the photo: 1, 3, 6 or 8 (others treated as 1).
     pub orientation: u16,
+    /// Size of the largest picture there is to show (what `full` sends), before orientation.
+    /// For an embedded preview that is the preview itself; for a photo macOS decodes it is the
+    /// photo's full size, and `jpeg` may be smaller.
     pub width: u32,
     pub height: u32,
 }
@@ -239,16 +244,74 @@ fn cr3_preview(f: &File) -> Result<Preview> {
     bail!("no PRVW preview box found in CR3")
 }
 
-pub fn extract_preview(path: &Path) -> Result<Preview> {
-    let file: File = File::open(path).with_context(|| format!("open {}", path.display()))?;
-    match extension(path).as_str() {
-        "jpg" | "jpeg" => {
-            let d: Vec<u8> = std::fs::read(path)?;
+/// An embedded preview smaller than this (long side) is passed over for a decode by macOS, when
+/// the format allows one and it works.
+const SMALL_PREVIEW: u32 = 1024;
+
+/// The JPEG to show for `path`, with a long side of at least `min_long` where the photo has the
+/// pixels (0 = the largest there is). Embedded previews come as they are, whatever `min_long`;
+/// only a decode by macOS is sized to it.
+pub fn extract_preview(path: &Path, min_long: u32) -> Result<Preview> {
+    let readers: &[Reader] = formats::of_path(path).map(|f| f.readers).unwrap_or(&[Reader::Tiff]);
+    let mut small: Option<Preview> = None;
+    let mut first_error: Option<anyhow::Error> = None;
+    for (i, reader) in readers.iter().enumerate() {
+        let last: bool = i + 1 == readers.len();
+        match read_with(*reader, path, min_long) {
+            // A small preview is still enough when it covers the size asked for.
+            Ok(pv) if !last && *reader != Reader::System && pv.width.max(pv.height) < SMALL_PREVIEW && (min_long == 0 || pv.width.max(pv.height) < min_long) => small = Some(pv),
+            Ok(pv) => return Ok(pv),
+            Err(e) => {
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    small.ok_or_else(|| first_error.unwrap_or_else(|| anyhow!("no way to read {}", path.display())))
+}
+
+fn read_with(reader: Reader, path: &Path, min_long: u32) -> Result<Preview> {
+    match reader {
+        Reader::Jpeg => {
+            let d: Vec<u8> = std::fs::read(path).with_context(|| format!("open {}", path.display()))?;
             let (width, height) = jpeg_dims(&d).context("not a readable JPEG")?;
             let orientation: u16 = jpeg_exif_tiff(&d).map(|t| walk_tiff(t).1).unwrap_or(1);
             Ok(Preview { jpeg: d, orientation, width, height })
         }
-        "cr3" => cr3_preview(&file),
-        _ => tiff_preview(&file),
+        Reader::Tiff => tiff_preview(&File::open(path).with_context(|| format!("open {}", path.display()))?),
+        Reader::Cr3 => cr3_preview(&File::open(path).with_context(|| format!("open {}", path.display()))?),
+        Reader::System => system_preview(path, min_long),
     }
+}
+
+/// Recent decodes by macOS, so the single view's neighbours and repeated requests don't decode
+/// again: (path, size, mtime, decoded at full size, preview).
+type Decodes = VecDeque<(PathBuf, u64, u64, bool, Preview)>;
+static RECENT: Mutex<Decodes> = Mutex::new(VecDeque::new());
+const RECENT_MAX: usize = 6;
+
+fn system_preview(path: &Path, min_long: u32) -> Result<Preview> {
+    let md = std::fs::metadata(path).with_context(|| format!("open {}", path.display()))?;
+    let mtime: u64 = md.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
+    let fits = |full: bool, pv: &Preview| -> bool {
+        let have: u32 = jpeg_dims(&pv.jpeg).map(|(w, h)| w.max(h)).unwrap_or(0);
+        full || (min_long > 0 && have >= min_long)
+    };
+    {
+        let recent = RECENT.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((.., pv)) = recent.iter().find(|(p, s, m, full, pv)| p == path && *s == md.len() && *m == mtime && fits(*full, pv)) {
+            return Ok(pv.clone());
+        }
+    }
+    let d: crate::decode::Decoded = crate::decode::decode(path, min_long)?;
+    let pv: Preview = Preview { jpeg: d.jpeg, orientation: d.orientation, width: d.width, height: d.height };
+    // A photo smaller than asked comes back whole: remember that, or it would be decoded again.
+    let whole: bool = min_long == 0 || jpeg_dims(&pv.jpeg).map_or(false, |(w, h)| w.max(h) >= d.width.max(d.height));
+    // Thumbnails are made once and cached on disk; keeping them here would push out the views.
+    if min_long == 0 || min_long > crate::imaging::THUMB_LONG_SIDE {
+        let mut recent = RECENT.lock().unwrap_or_else(|e| e.into_inner());
+        recent.retain(|(p, ..)| p != path);
+        recent.push_front((path.to_path_buf(), md.len(), mtime, whole, pv.clone()));
+        recent.truncate(RECENT_MAX);
+    }
+    Ok(pv)
 }

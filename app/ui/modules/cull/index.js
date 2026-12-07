@@ -41,6 +41,7 @@ function registerActions() {
   act('super.flip', ['X'], () => viewer && viewer.flipSuper(), { ...view, views: ['super'] });
   act('zoom.in', ['=', '+'], () => viewer && viewer.zoomIn(), { ...view, views: VIEWER });
   act('zoom.out', ['-'], () => viewer && viewer.zoomOut(), { ...view, views: VIEWER });
+  act('motion.play', ['L'], () => viewer && viewer.playMotion(), { ...view, views: ['single', 'compare'] });
   act('zoom.actual', ['Z'], () => viewer && (viewer.zoom() === 1 ? viewer.zoomActual() : viewer.resetZoom()), { ...view, views: VIEWER });
 
   const marks = { group: 'actions.group.mark' };

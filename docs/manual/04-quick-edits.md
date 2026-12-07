@@ -60,7 +60,7 @@ Select several photos in the grid. Rotate, the sliders and **Reset all** then ap
 
 - Unedited photos use the camera's embedded preview, exactly as before. Browsing does not get slower.
 - Rotate, straighten and crop alone are drawn on that preview. No raw decoding is needed.
-- Exposure, highlights, shadows, temperature and tint are developed from the raw by Apple's Core Image, through a small helper program that is part of the app. The first tonal change makes the photo's look jump from the camera's embedded look to the developed one. This is expected.
+- Exposure, highlights, shadows, temperature and tint are developed from the raw (or the JPEG or HEIC) by Apple's Core Image, through a small helper program that is part of the app. The first tonal change makes the photo's look jump from the camera's embedded look to the developed one. This is expected.
 - If a photo cannot be developed (an unsupported camera, a damaged file, or no helper), the panel says "Exposure and colour can't be changed for this photo", with a reason. Rotate, straighten and crop still work.
 
 Cullinator's rendering is for judging, not a prediction of how your editor will look. Each editor applies handed-off values with its own engine.

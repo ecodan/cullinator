@@ -64,12 +64,14 @@ pub struct Item {
     pub name: String,
     /// Folder relative to the shoot root (`""` for the root itself).
     pub folder: String,
-    /// `raw` or `jpeg`.
+    /// `raw`, `jpeg` or `heic` (see `formats`).
     pub kind: String,
     pub size: u64,
     pub mtime: u64,
     /// When a raw has a same-named JPEG beside it, the JPEG rides along as part of this item.
     pub paired: Option<String>,
+    /// A Live Photo's motion clip, relative to the shoot root, when one sits beside the photo.
+    pub motion: Option<String>,
     /// True while the file is still arriving (zero bytes).
     pub pending: bool,
     pub mark: Mark,

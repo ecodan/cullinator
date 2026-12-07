@@ -27,7 +27,7 @@ The left panel lists the four lanes with a one-line summary of what each will do
 | **Delete for good** | The photos are removed from the disk and **cannot be brought back**. The screen warns: "Deleted photos do not go to the Trash and cannot be brought back." |
 | **Leave alone** | They stay where they are. |
 
-A lane's destination folder is never inside the open folder. Every file that shares a photo's name (its `.xmp` sidecar, other sidecars, a paired JPEG) travels with it.
+A lane's destination folder is never inside the open folder. Every file that shares a photo's name (its `.xmp` sidecar, other sidecars, a paired JPEG, a Live Photo's movie) travels with it.
 
 ## Rules
 
@@ -49,7 +49,7 @@ Use the up and down arrows to reorder, **Add a rule**, **Remove rule**, and **Re
 |---|---|
 | **when** (a time range) | A date range (`2025-09-01` to `2025-09-15`, or with times `2025-06-14T13:30`), a range that repeats **every year** (`03-21` to `06-20`, which may wrap the new year such as `12-20` to `01-05`), or a time of day (`13:00` to `15:00`, which may wrap midnight). Both ends are inclusive. |
 | **camera** | Any listed word appears in the camera's make, model or short code (case ignored). |
-| **file type** | Extensions (`nef`, `jpg`) or kinds (`raw`, `jpeg`). |
+| **file type** | Extensions (`nef`, `dng`, `jpg`, `heic`) or kinds (`raw`, `jpeg`, `heic`). |
 | **stars** | A score range, for example 4 to 5. |
 | **all** / **any** / **not** | Combine other conditions. |
 

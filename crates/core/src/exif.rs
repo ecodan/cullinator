@@ -134,6 +134,22 @@ pub fn from_tiff_block(d: &[u8], meta: &mut Meta) {
     }
 }
 
+/// The TIFF block of a HEIF file's EXIF item. The item's data is "Exif\0\0" and then a TIFF
+/// header; the same six bytes also occur earlier, in the item-info entry that names the item's
+/// type, so a match only counts when a TIFF header follows.
+pub(crate) fn heif_exif_tiff(head: &[u8]) -> Option<&[u8]> {
+    let mut from: usize = 0;
+    while let Some(p) = find(&head[from..], b"Exif\0\0") {
+        let at: usize = from + p + 6;
+        let tiff: &[u8] = &head[at..];
+        if tiff.starts_with(b"II*\0") || tiff.starts_with(b"MM\0*") {
+            return Some(tiff);
+        }
+        from = at;
+    }
+    None
+}
+
 /// Camera fields for one photo. `width`, `height` and `orientation` are filled by the caller
 /// from the preview.
 pub fn read_exif(path: &Path) -> Meta {
@@ -144,6 +160,13 @@ pub fn read_exif(path: &Path) -> Meta {
             // The EXIF segment sits at the start of the file.
             if let Ok(head) = read_at(&file, 0, 256 * 1024) {
                 if let Some(t) = jpeg_exif_tiff(&head) {
+                    from_tiff_block(t, &mut meta);
+                }
+            }
+        }
+        "heic" | "heif" | "hif" => {
+            if let Ok(head) = read_at(&file, 0, 4 << 20) {
+                if let Some(t) = heif_exif_tiff(&head) {
                     from_tiff_block(t, &mut meta);
                 }
             }

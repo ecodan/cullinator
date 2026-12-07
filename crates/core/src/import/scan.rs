@@ -9,10 +9,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::UNIX_EPOCH;
 
-const RAW: &[&str] = &["cr3", "cr2", "crw", "nef", "nrw", "arw", "srf", "sr2", "dng", "raf", "orf", "rw2", "pef", "srw", "3fr", "iiq"];
-const JPEG: &[&str] = &["jpg", "jpeg"];
-const HEIC: &[&str] = &["heic", "heif", "hif"];
-const IMAGE: &[&str] = &["png", "tif", "tiff", "gif", "webp"];
 /// Files that travel with a photo and take its name.
 const COMPANION: &[&str] = &["xmp", "on1", "onphoto", "aae", "thm", "dop", "pp3", "pp2", "acr", "cos", "lrdata"];
 /// Folders whose layout cameras depend on: copied as they are, never renamed.
@@ -73,13 +69,9 @@ struct Entry {
     ext: String,
 }
 
+/// The file's kind and how strongly it leads a same-named group (lowest leads), from `formats`.
 fn kind_of(ext: &str) -> Option<(&'static str, u8)> {
-    if RAW.contains(&ext) { Some(("raw", 0)) }
-    else if HEIC.contains(&ext) { Some(("heic", 1)) }
-    else if JPEG.contains(&ext) { Some(("jpeg", 2)) }
-    else if IMAGE.contains(&ext) { Some(("image", 3)) }
-    else if media_time::is_video(ext) { Some(("video", 4)) }
-    else { None }
+    crate::formats::of_ext(ext).map(|f| (f.kind, f.import_rank))
 }
 
 fn is_junk(name: &str) -> bool {

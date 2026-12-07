@@ -45,6 +45,7 @@ If you enable plugins that add tabs, the numbers follow the order of the tabs.
 | **=** or **+** | Zoom in | Single, Compare, Superimpose |
 | **-** | Zoom out | Single, Compare, Superimpose |
 | **Z** | Zoom to 100%, or back to fit | Single, Compare, Superimpose |
+| **L** | Play a Live Photo's motion (again to stop) | Single, Compare |
 
 ## Mark and score
 

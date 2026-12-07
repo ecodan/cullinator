@@ -119,6 +119,17 @@ fn kept_fraction(pv: &Preview, e: &Edit) -> f32 {
     (s * c).clamp(0.05, 1.0)
 }
 
+/// Long side to ask of the source so that after `e`'s straighten and crop at least `min_long`
+/// pixels are left (0 stays 0: everything). Generous for any straighten up to 45°.
+pub fn source_long(e: &Edit, min_long: u32) -> u32 {
+    if min_long == 0 {
+        return 0;
+    }
+    let crop: f32 = e.crop.map(|c| (c.right - c.left).min(c.bottom - c.top)).unwrap_or(1.0);
+    let turn: f32 = if e.angle != 0.0 { 0.5 } else { 1.0 };
+    (min_long as f32 / (crop * turn).clamp(0.05, 1.0)).ceil().min(20000.0) as u32
+}
+
 /// Screen-sized JPEG of an edited photo drawn from its embedded preview (geometry only): long
 /// side at least `min_long` where the preview has the pixels.
 pub fn sized_edited(pv: &Preview, e: &Edit, min_long: u32) -> Result<Vec<u8>> {

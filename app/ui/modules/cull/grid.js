@@ -39,9 +39,11 @@ export function createGrid() {
     else pic.append(h('img', { src: imageUrl('thumb', id, undefined, item.edit_version), alt: item.name, draggable: false, loading: 'eager', decoding: 'async' }));
     if (item.mark !== 'none') pic.append(h('span', { class: `badge ${item.mark}` }, t(`mark.${item.mark}`)));
     if (item.edited) pic.append(h('span', { class: 'editchip', title: t('grid.edited.help') }, t('grid.edited')));
+    if (item.motion) pic.append(h('span', { class: 'livechip', title: t('grid.live.help') }, t('grid.live')));
     if (item.score > 0) pic.append(h('span', { class: 'scorechip' }, t('grid.score', { score: item.score })));
     el.querySelector('.name').textContent = item.name;
-    el.querySelector('.kind').textContent = item.paired ? t('grid.kind.pair') : t(`grid.kind.${item.kind}`);
+    const pairedHeif = item.paired && /\.(heic|heif|hif)$/i.test(item.paired);
+    el.querySelector('.kind').textContent = item.paired ? t(pairedHeif ? 'grid.kind.pair_heic' : 'grid.kind.pair') : t(`grid.kind.${item.kind}`);
   }
 
   function render(force = false) {

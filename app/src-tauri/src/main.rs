@@ -37,6 +37,37 @@ fn content_type(path: &str) -> &'static str {
     }
 }
 
+/// A Live Photo's motion clip, `cull://localhost/motion/<id>`, in the byte range the video
+/// player asks for (WebKit won't play a video from a source that ignores ranges).
+fn motion(core: &Core, id: &str, range: Option<&str>) -> Response<Vec<u8>> {
+    let clip = id.parse::<u32>().map_err(|_| "bad id".to_string()).and_then(|id| core.motion(id, range));
+    match clip {
+        Ok(clip) => {
+            let status: StatusCode = if !clip.satisfiable {
+                StatusCode::RANGE_NOT_SATISFIABLE
+            } else if clip.partial {
+                StatusCode::PARTIAL_CONTENT
+            } else {
+                StatusCode::OK
+            };
+            let mut r = Response::builder()
+                .status(status)
+                .header("Content-Type", clip.content_type)
+                .header("Accept-Ranges", "bytes")
+                .header("Access-Control-Allow-Origin", "*");
+            if status != StatusCode::OK {
+                r = r.header("Content-Range", clip.content_range());
+            }
+            r.body(clip.body).unwrap()
+        }
+        Err(e) => Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .header("Access-Control-Allow-Origin", "*")
+            .body(e.into_bytes())
+            .unwrap(),
+    }
+}
+
 /// `cull://localhost/img/<kind>/<id>[/<long>]` and `cull://localhost/plugin/<id>/<file>`.
 fn serve(core: &Core, path: &str) -> Result<(Vec<u8>, &'static str), String> {
     let parts: Vec<&str> = path.trim_start_matches('/').split('/').collect();
@@ -75,7 +106,12 @@ fn main() {
         .register_asynchronous_uri_scheme_protocol("cull", move |_ctx, request, responder| {
             let core: Arc<Core> = protocol_core.clone();
             let path: String = request.uri().path().to_string();
+            let range: Option<String> = request.headers().get("range").and_then(|v| v.to_str().ok()).map(String::from);
             images.spawn(move || {
+                if let Some(id) = path.strip_prefix("/motion/") {
+                    responder.respond(motion(&core, id, range.as_deref()));
+                    return;
+                }
                 let response = match serve(&core, &path) {
                     Ok((bytes, ctype)) => Response::builder()
                         .header("Content-Type", ctype)
