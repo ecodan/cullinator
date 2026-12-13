@@ -29,6 +29,9 @@ with the scene name and the selector instead of recording a wrong frame. Fix the
 Quick checks without a full render: `python3 -m explainer.director --only grid --headed` and
 `cd explainer/video && npx hyperframes check`.
 
+## Published
+Current version: https://youtu.be/1miKDW8XsaU (Unlisted).
+
 ## Upload
 Upload `cullinator-overview.mp4` to YouTube as **Unlisted**, then give the URL to whoever is building the in-app help
 (plan 3): the Help window opens it in the default browser.
