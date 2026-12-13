@@ -2,7 +2,7 @@
 # One command from source to explainer/out/cullinator-overview.mp4.
 #   bash explainer/build.sh [--quality draft|standard|high]
 # Stages run in order and the first failure stops the build, naming the stage.
-set -euo pipefail
+set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 
 QUALITY=high

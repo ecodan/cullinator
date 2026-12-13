@@ -30,6 +30,23 @@ DEMO_ROOT: Path = Path("/tmp/cull-demo")
 LOCALE: Dict[str, str] = json.loads((ROOT / "app" / "ui" / "locales" / "en.json").read_text())
 PACE: float = 0.6        # a human-sized pause between presses so each one can be read on screen
 TYPE_DELAY_MS: int = 55
+PAUSE: float = 0.8      # silence after each narration: 0.4 s of pause plus the 0.4 s the next scene's crossfade overlaps
+
+
+def seed_agents(home: Path) -> None:
+    """A local-model Assistant config, so the panel shows a model that needs no key (and the fake model answers)."""
+    cfg: dict = {
+        "_models": {"local": {"model_provider": "ollama", "model_family": "qwen", "model_version": "qwen3",
+                              "model_parameters": {"temperature": 0.2}, "provider_auth": {"base_url": "http://localhost:11434"}}},
+        "assistant": {"model_id": "local", "prompt": "assistant:latest"},
+    }
+    (home / "support").mkdir(parents=True, exist_ok=True)
+    (home / "support" / "agents.json").write_text(json.dumps(cfg))
+
+
+def output_dir(only: str | None) -> Path:
+    """Where a run writes: --only runs go to their own folder so they cannot overwrite the full recording."""
+    return OUT if only is None else OUT / f"only-{only}"
 
 
 def tr(key: str, **vars: object) -> str:
@@ -124,7 +141,7 @@ def scene_grid(ctx: Ctx) -> None:
         key(ctx, "ArrowRight", "next", pace=0.45)
     key(ctx, "ArrowDown", "down", pace=0.5)
     key(ctx, "Enter", "open")
-    wait(ctx, ".viewer, .pane")
+    wait(ctx, "#viewer")
     key(ctx, "G", "grid")
     wait(ctx, ".tile")
 
@@ -144,7 +161,7 @@ def scene_marks(ctx: Ctx) -> None:
 def scene_compare(ctx: Ctx) -> None:
     to_first_photo(ctx, moves=5)
     key(ctx, "C", "compare")
-    wait(ctx, ".pane")
+    wait(ctx, ".pane:nth-of-type(2)")  # two panes: a real compare, not a stale viewer
     key(ctx, "=", "zoom in", pace=0.9)
     key(ctx, "F", "other photo")
     key(ctx, "Shift+Enter", "keep the winner", pace=1.0)
@@ -155,23 +172,38 @@ def scene_compare(ctx: Ctx) -> None:
 def scene_superimpose(ctx: Ctx) -> None:
     to_first_photo(ctx, moves=5)
     key(ctx, "O", "superimpose")
-    wait(ctx, ".pane")
+    wait(ctx, ".pane.super")
     key(ctx, "X", "flip", pace=0.8)
     key(ctx, "X", "flip", pace=0.8)
     key(ctx, "G", "grid")
     wait(ctx, ".tile")
 
 
+def drag_slider(ctx: Ctx, selector: str, label: str, fraction: float) -> None:
+    """Move a range input by clicking its track at `fraction` of the way along, then prove its value changed."""
+    wait(ctx, selector)
+    loc = ctx.page.locator(selector).first
+    before: str = loc.input_value()
+    box = loc.bounding_box()
+    if box is None:
+        raise SceneError(f"{ctx.scene}: {selector} has no box")
+    ctx.page.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] / 2, steps=14)
+    ctx.log.click(label)
+    ctx.page.mouse.click(box["x"] + box["width"] * fraction, box["y"] + box["height"] / 2)
+    ctx.page.wait_for_timeout(int(PACE * 1000))
+    if loc.input_value() == before:
+        raise SceneError(f"{ctx.scene}: {selector} did not change (still {before})")
+
+
 def scene_edits(ctx: Ctx) -> None:
     to_first_photo(ctx, moves=9)
     key(ctx, "Enter", "open")
-    wait(ctx, ".viewer, .pane")
+    wait(ctx, "#viewer")
     glide(ctx, f'button.disclosure:has-text("{tr("inspector.edits")}")', "Quick edits")
-    slider = f'input[type="range"][aria-label="{tr("edit.exposure")}"]'
-    wait(ctx, slider)
-    glide(ctx, slider, "exposure")
-    for _ in range(6):
-        key(ctx, "ArrowRight", silent=True, pace=0.18)
+    drag_slider(ctx, f'input[type="range"][aria-label="{tr("edit.exposure")}"]', "exposure", 0.68)
+    glide(ctx, f'button.btn:text-is("{tr("edit.crop")}")', "crop")
+    drag_slider(ctx, f'input[type="range"][aria-label="{tr("crop.straighten")}"]', "straighten", 0.62)
+    glide(ctx, f'button:has-text("{tr("crop.apply")}")', "apply the crop")
     key(ctx, "G", "grid")
     wait(ctx, ".tile")
 
@@ -210,9 +242,11 @@ def run(headed: bool, only: str | None, durations: Dict[str, float]) -> None:
     if DEMO_ROOT.exists():
         shutil.rmtree(DEMO_ROOT)
     shoot: DemoShoot = make_demo(DEMO_ROOT)
-    OUT.mkdir(parents=True, exist_ok=True)
+    out: Path = output_dir(only)
+    out.mkdir(parents=True, exist_ok=True)
     work: Path = Path(tempfile.mkdtemp(prefix="explainer-home-"))
     seed_settings(work / "home", {})
+    seed_agents(work / "home")
     trash: Path = DEMO_ROOT / "Trash"
     trash.mkdir(exist_ok=True)
     proc, url = start_demo_server(None, work / "home", trash=trash, fake_model=Path(__file__).with_name("fake_model.json"))
@@ -240,11 +274,13 @@ def run(headed: bool, only: str | None, durations: Dict[str, float]) -> None:
                 t0: float = time.monotonic()
                 try:
                     SCENE_FUNCS[scene](ctx)
-                except SceneError:
-                    page.screenshot(path=str(OUT / f"debug-{scene}.png"))  # what the screen looked like when it failed
-                    raise
+                except Exception as exc:  # noqa: BLE001 - any failure must name its scene
+                    page.screenshot(path=str(out / f"debug-{scene}.png"))  # what the screen looked like when it failed
+                    if isinstance(exc, SceneError):
+                        raise
+                    raise SceneError(f"{scene}: {type(exc).__name__}: {str(exc).splitlines()[0]}") from exc
                 actions: float = time.monotonic() - t0
-                hold: float = scene_length(durations[scene], actions) - actions if only in (None, scene) else 0.0
+                hold: float = scene_length(durations[scene], actions, pad=PAUSE) - actions if only in (None, scene) else 0.0
                 if hold > 0:
                     page.wait_for_timeout(int(hold * 1000))
                 beats.end()
@@ -253,9 +289,9 @@ def run(headed: bool, only: str | None, durations: Dict[str, float]) -> None:
             browser.close()
             if errors:
                 raise SceneError("console errors during the recording: " + "; ".join(errors[:3]))
-        shutil.copy(video_path, OUT / "recording.webm")
-        (OUT / "beats.json").write_text(json.dumps(beats.to_json(), indent=1))
-        log.info("wrote %s and %s", OUT / "recording.webm", OUT / "beats.json")
+        shutil.copy(video_path, out / "recording.webm")
+        (out / "beats.json").write_text(json.dumps(beats.to_json(), indent=1))
+        log.info("wrote %s and %s", out / "recording.webm", out / "beats.json")
     finally:
         proc.terminate()
         proc.wait(timeout=10)

@@ -58,6 +58,15 @@ class DirectorBeats(unittest.TestCase):
         for a, b in zip(scenes, scenes[1:]):
             self.assertLess(abs(b["start"] - a["end"]), 0.2, f"{a['id']} -> {b['id']}")
 
+    def test_edits_scene_straightens_and_changes_exposure(self) -> None:
+        labels = [b["label"] for b in self.scene("edits")["beats"]]
+        self.assertIn("straighten", labels)
+        self.assertIn("exposure", labels)
+
+    def test_narration_ends_a_full_pause_before_the_scene_does(self) -> None:
+        for s in self.beats["scenes"]:
+            self.assertGreaterEqual(s["end"] - s["start"], self.durations[s["id"]] + 0.8 - 0.05, s["id"])
+
     def test_beats_clock_matches_the_video_clock(self) -> None:
         """The last scene must end inside the footage: a clock that starts before the video makes every beat late."""
         probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(OUT / "recording.webm")],

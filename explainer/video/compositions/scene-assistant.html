@@ -3,7 +3,7 @@
     <div class="stage" id="s-assistant-stage">
       <div class="window">
         <div class="bar"><i></i><i></i><i></i></div>
-        <video id="s-assistant-video" data-start="0" data-duration="8.853" data-track-index="0" data-media-start="68.358"
+        <video id="s-assistant-video" data-start="0" data-duration="9.252" data-track-index="0" data-media-start="71.166"
                src="../media/recording.mp4" muted playsinline></video>
       </div>
       <div class="chip" id="s-assistant-chip">The Assistant</div>
@@ -45,7 +45,7 @@
       tl.from("#s-assistant-chip", { opacity: 0, y: -8, duration: 0.3, ease: "power2.out" }, 0.3);
       tl.to("#s-assistant-chip", { opacity: 0, duration: 0.3, ease: "power2.in" }, 2.5);
       
-      const capWindows = [[0.0, 0.9], [6.509, 7.409000000000001]];
+      const capWindows = [[0.0, 0.9], [6.212, 7.112]];
       capWindows.forEach(function (w, i) {
         const el = "#s-assistant-k" + i;
         const fade = Math.min(0.25, (w[1] - w[0]) / 2);

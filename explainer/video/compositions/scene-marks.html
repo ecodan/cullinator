@@ -3,7 +3,7 @@
     <div class="stage" id="s-marks-stage">
       <div class="window">
         <div class="bar"><i></i><i></i><i></i></div>
-        <video id="s-marks-video" data-start="0" data-duration="9.428" data-track-index="0" data-media-start="33.692"
+        <video id="s-marks-video" data-start="0" data-duration="9.830" data-track-index="0" data-media-start="34.903"
                src="../media/recording.mp4" muted playsinline></video>
       </div>
       <div class="chip" id="s-marks-chip">2 · Cull: marks and scores</div>
@@ -45,7 +45,7 @@
       tl.from("#s-marks-chip", { opacity: 0, y: -8, duration: 0.3, ease: "power2.out" }, 0.3);
       tl.to("#s-marks-chip", { opacity: 0, duration: 0.3, ease: "power2.in" }, 2.5);
       
-      const capWindows = [[1.528, 2.346], [2.346, 3.162], [3.162, 3.977], [3.977, 4.877]];
+      const capWindows = [[1.534, 2.36], [2.36, 3.192], [3.192, 4.019], [4.019, 4.9190000000000005]];
       capWindows.forEach(function (w, i) {
         const el = "#s-marks-k" + i;
         const fade = Math.min(0.25, (w[1] - w[0]) / 2);
@@ -53,7 +53,7 @@
         tl.to(el, { opacity: 0, duration: fade, ease: "power2.in" }, w[1] - fade);
         tl.set(el, { opacity: 0, visibility: "hidden" }, w[1]);
       });
-      const groups = [[0.06, 2.06], [2.06, 3.58], [3.61, 5.45], [5.48, 6.71], [6.74, 8.09], [8.09, 9.22799712496344]];
+      const groups = [[0.06, 2.06], [2.06, 3.58], [3.61, 5.45], [5.48, 6.71], [6.74, 8.09], [8.09, 9.49]];
       groups.forEach(function (g, i) {
         const el = "#s-marks-c" + i;
         tl.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.15, ease: "power2.out" }, g[0]);

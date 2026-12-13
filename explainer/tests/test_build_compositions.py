@@ -1,10 +1,11 @@
+import re
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Dict, List
 
 from explainer.scenes import SCENES
-from explainer.video.build_compositions import align_to_script, build, caption_groups, hold_captions, keycap_label, keycap_windows, scene_windows
+from explainer.video.build_compositions import words_cache_path, align_to_script, build, caption_groups, hold_captions, keycap_label, keycap_windows, scene_windows
 
 
 class KeycapLabel(unittest.TestCase):
@@ -63,6 +64,29 @@ class Timing(unittest.TestCase):
         held = hold_captions(groups, total=10.0)
         self.assertAlmostEqual(held[0]["end"], 0.97)   # wants 1.4 s but the next line starts at 1.0
         self.assertAlmostEqual(held[1]["end"], 1.0 + 0.5 + 0.6)
+
+
+class Pauses(unittest.TestCase):
+    def test_a_pause_separates_each_narration_from_the_next(self) -> None:
+        beats = {"size": [1280, 720], "scenes": [{"id": s, "start": i * 5.0, "end": i * 5.0 + 4.4, "beats": []} for i, s in enumerate(SCENES)]}
+        words = {s: [{"text": "hi", "start": 0.1, "end": 0.3}] for s in SCENES}
+        durations = {s: 4.0 for s in SCENES}
+        with tempfile.TemporaryDirectory() as tmp:
+            build(Path(tmp), beats, words, durations)
+            index = (Path(tmp) / "index.html").read_text()
+        starts = [float(x) for x in re.findall(r'data-composition-src="[^"]+" data-start="([\d.]+)"', index)]
+        for a, b in zip(starts, starts[1:]):
+            self.assertGreaterEqual(b - (a + 4.0), 0.4 - 1e-6)  # next narration starts 0.4 s after this one ends
+
+
+class WordsCache(unittest.TestCase):
+    def test_cache_path_changes_when_the_narration_audio_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            wav = Path(tmp) / "a.wav"
+            wav.write_bytes(b"one")
+            first = words_cache_path(Path(tmp), "a", wav)
+            wav.write_bytes(b"two")
+            self.assertNotEqual(first, words_cache_path(Path(tmp), "a", wav))
 
 
 class AlignToScript(unittest.TestCase):

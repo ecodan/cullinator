@@ -3,7 +3,7 @@
     <div class="stage" id="s-import-stage">
       <div class="window">
         <div class="bar"><i></i><i></i><i></i></div>
-        <video id="s-import-video" data-start="0" data-duration="14.099" data-track-index="0" data-media-start="11.336"
+        <video id="s-import-video" data-start="0" data-duration="14.498" data-track-index="0" data-media-start="11.747"
                src="../media/recording.mp4" muted playsinline></video>
       </div>
       <div class="chip" id="s-import-chip">1 · Import</div>
@@ -53,7 +53,7 @@
         tl.to(el, { opacity: 0, duration: fade, ease: "power2.in" }, w[1] - fade);
         tl.set(el, { opacity: 0, visibility: "hidden" }, w[1]);
       });
-      const groups = [[0.04, 1.89], [1.89, 3.3], [3.34, 5.8], [5.84, 7.63], [7.66, 8.770000000000001], [8.8, 10.45], [10.45, 12.370000000000001], [12.4, 13.89942741598934]];
+      const groups = [[0.04, 1.89], [1.89, 3.3], [3.34, 5.8], [5.84, 7.63], [7.66, 8.770000000000001], [8.8, 10.45], [10.45, 12.370000000000001], [12.4, 14.297615540982225]];
       groups.forEach(function (g, i) {
         const el = "#s-import-c" + i;
         tl.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.15, ease: "power2.out" }, g[0]);

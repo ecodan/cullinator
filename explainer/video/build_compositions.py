@@ -7,6 +7,7 @@ timings (cached in explainer/out/words/), converts the recording to mp4, and wri
 explainer/video/compositions/scene-<id>.html.
 """
 import difflib
+import hashlib
 import html
 import json
 import re
@@ -265,7 +266,7 @@ def build(out_dir: Path, beats: dict, words: Dict[str, List[dict]], durations: D
     placements: List[dict] = []
     cursor: float = 0.0
     for i, win in enumerate(windows):
-        length: float = max(win["end"] - win["start"], durations[win["id"]] + CROSSFADE)
+        length: float = max(win["end"] - win["start"], durations[win["id"]] + 2 * CROSSFADE)  # a 0.4 s pause survives the overlap
         groups: List[dict] = hold_captions(caption_groups(words[win["id"]]), length)
         (comp_dir / f"scene-{win['id']}.html").write_text(_scene_html(win, length, durations[win["id"]], groups, first=i == 0, last=i == len(windows) - 1))
         placements.append({"id": win["id"], "start": cursor, "length": length})
@@ -275,6 +276,11 @@ def build(out_dir: Path, beats: dict, words: Dict[str, List[dict]], durations: D
     log.info("wrote %d scene compositions, %.1f s in all", len(windows), total)
 
 
+def words_cache_path(cache: Path, sid: str, wav: Path) -> Path:
+    """One cache file per narration take: new audio gets a new path, so old timings are never reused."""
+    return cache / f"{sid}.{hashlib.sha1(wav.read_bytes()).hexdigest()[:10]}.json"
+
+
 def transcribe_all(durations: Dict[str, float]) -> Dict[str, List[dict]]:
     """Word timings per scene from the narration wavs, cached so a rebuild does not re-run whisper."""
     cache: Path = OUT / "words"
@@ -282,7 +288,7 @@ def transcribe_all(durations: Dict[str, float]) -> Dict[str, List[dict]]:
     script: Dict[str, str] = read_script(HERE.parent / "script.txt")
     words: Dict[str, List[dict]] = {}
     for sid in SCENES:
-        f: Path = cache / f"{sid}.json"
+        f: Path = words_cache_path(cache, sid, OUT / "audio" / f"{sid}.wav")
         if not f.exists():
             log.info("transcribing %s", sid)
             subprocess.run(["npx", "--yes", "hyperframes", "transcribe", str(OUT / "audio" / f"{sid}.wav"), "--dir", str(cache / sid), "--json"],

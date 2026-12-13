@@ -1,6 +1,8 @@
 import json
 import tempfile
 import unittest
+
+from explainer.director import OUT, output_dir
 from pathlib import Path
 from typing import Iterator, List
 
@@ -90,3 +92,9 @@ class HelperTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OnlyOutput(unittest.TestCase):
+    def test_only_runs_write_to_their_own_folder(self) -> None:
+        self.assertEqual(output_dir(None), OUT)
+        self.assertEqual(output_dir("grid"), OUT / "only-grid")
