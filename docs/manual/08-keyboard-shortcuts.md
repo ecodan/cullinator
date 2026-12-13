@@ -13,7 +13,7 @@ In the tables, **Cmd** is the Command key. Keys shown with no modifier are plain
 | **Cmd+J** | Show or hide the Assistant |
 | **P** | Show or hide the right panel |
 | **B** | Show or hide the Library (Cull) |
-| **Esc** | Close the floating Library, or an open menu, first |
+| **Esc** | Close a tour pop-up, the floating Library, or an open menu, first |
 | **Cmd+1** | Go to 1 Import |
 | **Cmd+2** | Go to 2 Cull |
 | **Cmd+3** | Go to 3 Organize |

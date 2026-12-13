@@ -6,6 +6,7 @@ import { listActions, keysFor, getOverrides, setOverrides, findConflicts, captur
 import { state, saveSettings } from '../../core/store.js';
 import { call } from '../../core/backend.js';
 import { flowOf, pinnedKey, pinnedDefault } from '../../core/flow.js';
+import { resetTour } from '../../core/tour.js';
 
 function mount(host) {
   const page = h('div', { class: 'page' });
@@ -109,6 +110,13 @@ function mount(host) {
       h('p', { class: 'muted' }, t('settings.library_pinned.note')));
   }
 
+  function gettingStartedCard() {
+    return h('div', { class: 'section group', id: 'settings-getting-started' },
+      h('h2', {}, t('settings.getting_started')),
+      h('p', { class: 'muted' }, t('settings.getting_started.note')),
+      h('button', { class: 'btn', type: 'button', onclick: resetTour }, t('settings.getting_started.replay')));
+  }
+
   function filesCard() {
     const s = state.settings;
     const usage = h('span', { class: 'muted' }, t('settings.cache.measuring'));
@@ -175,7 +183,7 @@ function mount(host) {
   function draw() {
     clear(page).append(
       h('h1', {}, t('module.settings')),
-      appearanceCard(), cullingCard(), keyboardCard(), filesCard(), assistantCard(), pluginsCard());
+      appearanceCard(), cullingCard(), gettingStartedCard(), keyboardCard(), filesCard(), assistantCard(), pluginsCard());
   }
   draw();
   return () => captureNextKey(null);

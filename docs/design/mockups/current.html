@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Current UI — Cullinator UI directions</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* Reference drawing of app/ui as it ships today, for before/after comparison. */
+  .top-old { display: flex; align-items: center; gap: 12px; padding: 6px 12px; background: var(--raised); border-bottom: 1px solid var(--line); flex-wrap: wrap; font-size: 12.5px; }
+  .top-old .brand { font-weight: 600; font-size: 15px; }
+  .top-old nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+  .navbtn-old { padding: 8px 12px; border-radius: 6px; border: 0; background: transparent; color: var(--muted); font-size: 12.5px; }
+  .navbtn-old[aria-current="page"] { background: var(--accent-strong); color: var(--on-accent); font-weight: 600; }
+  .top-old .shoot { color: var(--muted); max-width: 30ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+  .body-old { flex: 1; min-height: 0; display: flex; }
+  .left-old { width: 250px; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+  .left-old .section { display: flex; flex-direction: column; gap: 5px; }
+  .left-old h2 { font-size: 10.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .tree-old button { display: flex; width: 100%; gap: 6px; text-align: left; padding: 4px 8px; border: 0; border-radius: 4px; background: transparent; font-size: 12.5px; }
+  .tree-old button[aria-current="true"] { background: var(--accent-strong); color: var(--on-accent); }
+  .tree-old .count { margin-left: auto; opacity: .8; }
+  .check-old { display: flex; gap: 8px; align-items: center; min-height: 25px; font-size: 12.5px; }
+  .check-old .count { margin-left: auto; color: var(--muted); }
+  .main-old { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .toolbar-old { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 7px 12px; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 12.5px; }
+  .grid-old { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 8px; padding: 10px; }
+  .tile-old { padding: 4px; min-height: 0; display: flex; }
+  .tile-old .box { flex: 1; background: var(--tile); border-radius: 5px; border: 2px solid transparent; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+  .tile-old .pic { flex: 1; min-height: 0; position: relative; background: var(--photo-bg); }
+  .tile-old .pic .ph { position: absolute; inset: 0; }
+  .tile-old .cap { display: flex; justify-content: space-between; gap: 6px; padding: 3px 6px; font-size: 10.5px; color: var(--muted); }
+  .tile-old .badge { position: absolute; left: 5px; top: 5px; }
+  .tile-old .scorechip { position: absolute; right: 5px; top: 5px; padding: 1px 6px; border-radius: 4px; font-size: 10px; background: var(--bg); }
+  .tile-old.selected .box { border-color: var(--picked); }
+  .tile-old.cursor .box { border-color: var(--accent); }
+  .tile-old .livechip { position: absolute; right: 5px; bottom: 5px; padding: 1px 6px; border-radius: 4px; font-size: 9px; font-weight: 700; letter-spacing: .04em; background: var(--bg); }
+  .status-old { display: flex; gap: 14px; padding: 5px 12px; background: var(--raised); border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; }
+  .status-old .hint { overflow: hidden; text-overflow: ellipsis; }
+  .old-card { border: 1px solid var(--line); border-radius: 8px; background: var(--raised); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .old-card h3 { font-size: 12.5px; font-weight: 650; }
+  .old-card .rowline { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+  .old-stats { display: flex; gap: 22px; }
+  .old-stats div { display: flex; flex-direction: column; }
+  .old-stats b { font-size: 20px; }
+  .old-stats span { font-size: 10.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="draw-head">
+    <div class="titles">
+      <span class="eyebrow">Reference</span>
+      <h1>The UI as it ships today</h1>
+      <p>Same tokens, same features — drawn at the same size so the three directions can be compared honestly against the baseline. Note the wrapping toolbar, uppercase section labels, badges on every tile, and the permanent shortcut hints.</p>
+    </div>
+    <nav>
+      <a href="index.html">Compare</a>
+      <a href="current.html" aria-current="page">Current</a>
+      <a href="option-a.html">A · Quiet</a>
+      <a href="option-b.html">B · Native</a>
+      <a href="option-c.html">C · Darkroom</a>
+      <a href="option-d.html">D · Studio</a>
+    </nav>
+  </header>
+
+  <section class="window" aria-label="Current Cull grid">
+    <div class="top-old">
+      <span class="brand">Cullinator</span>
+      <nav>
+        <button class="navbtn-old">Import</button>
+        <button class="navbtn-old" aria-current="page">Cull</button>
+        <button class="navbtn-old">Organize</button>
+        <span class="grow"></span>
+        <button class="navbtn-old">Assistant</button>
+        <button class="navbtn-old">Settings</button>
+      </nav>
+      <span class="shoot">/Users/dan/Pictures/Lofoten</span>
+      <button class="btn small">Open…</button>
+    </div>
+    <div class="body-old">
+      <aside class="left-old">
+        <div class="section">
+          <h2>Folders</h2>
+          <div class="tree-old">
+            <button aria-current="true"><span>Entire shoot</span><span class="count">1,284</span></button>
+            <button><span>100CANON</span><span class="count">512</span></button>
+            <button><span>101CANON</span><span class="count">498</span></button>
+            <button><span>102NIKON</span><span class="count">274</span></button>
+          </div>
+        </div>
+        <div class="section">
+          <h2>Marks</h2>
+          <label class="check-old"><input type="checkbox" checked> Keep <span class="count">312</span></label>
+          <label class="check-old"><input type="checkbox"> Dump <span class="count">96</span></label>
+          <label class="check-old"><input type="checkbox"> Skip <span class="count">41</span></label>
+          <label class="check-old"><input type="checkbox"> Unmarked <span class="count">835</span></label>
+        </div>
+        <div class="section">
+          <h2>Score</h2>
+          <div class="row" style="gap:4px"><span class="stars"><svg class="ic on"><use href="#i-star"/></svg><svg class="ic on"><use href="#i-star"/></svg><svg class="ic on"><use href="#i-star"/></svg><svg class="ic"><use href="#i-star"/></svg><svg class="ic"><use href="#i-star"/></svg></span><span class="muted small">&amp; up</span></div>
+        </div>
+        <div class="section"><h2>Camera</h2><select><option>All cameras</option></select></div>
+        <div class="section"><h2>File type</h2><select><option>All types</option></select></div>
+        <div class="section"><h2>Contains</h2><input type="text" placeholder="e.g. mountains"></div>
+      </aside>
+
+      <main class="main-old">
+        <div class="toolbar-old">
+          <div class="seg">
+            <button class="btn" aria-pressed="true">Grid (G)</button>
+            <button class="btn" aria-pressed="false">Single</button>
+            <button class="btn" aria-pressed="false">Compare</button>
+          </div>
+          <span class="grow"></span>
+          <span class="muted">Sort</span><select><option>Capture time</option></select>
+          <span class="muted">Zoom</span><input type="range" style="width:110px" value="55">
+        </div>
+        <div class="grid-old">
+          <div class="tile-old cursor"><div class="box"><div class="pic"><div class="ph p1"></div><span class="badge keep">Keep</span></div><div class="cap"><span>IMG_4821.CR3</span><span>45 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p2"></div><span class="scorechip">★ 4</span></div><div class="cap"><span>IMG_4822.CR3</span><span>45 MP</span></div></div></div>
+          <div class="tile-old selected"><div class="box"><div class="pic"><div class="ph p3"></div><span class="badge keep">Keep</span><span class="scorechip">★ 4</span></div><div class="cap"><span>IMG_4823.CR3</span><span>45 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p4 dim"></div><span class="badge dump">Dump</span></div><div class="cap"><span>IMG_4824.CR3</span><span>45 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p5"></div></div><div class="cap"><span>IMG_4825.CR3</span><span>45 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p6"></div><span class="scorechip">★ 3</span></div><div class="cap"><span>IMG_4826.CR3</span><span>45 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p7"></div><span class="badge skip">Skip</span></div><div class="cap"><span>DSC_1042.NEF</span><span>24 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p8"></div></div><div class="cap"><span>DSC_1043.NEF</span><span>24 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p9"></div><span class="scorechip">★ 5</span></div><div class="cap"><span>_DSC0987.ARW</span><span>33 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p10"></div><span class="livechip">LIVE</span></div><div class="cap"><span>IMG_2210.HEIC</span><span>12 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p11"></div><span class="badge keep">Keep</span></div><div class="cap"><span>IMG_4830.JPG</span><span>24 MP</span></div></div></div>
+          <div class="tile-old"><div class="box"><div class="pic"><div class="ph p12"></div></div><div class="cap"><span>IMG_4831.DNG</span><span>48 MP</span></div></div></div>
+        </div>
+      </main>
+    </div>
+    <div class="status-old">
+      <span>1,284 photos · 18.4 GB</span><span class="grow"></span>
+      <span class="hint">K keep · X dump · S skip · ← → move · Enter single · G grid · C compare · E edits · ? all shortcuts</span>
+    </div>
+  </section>
+
+  <div class="details">
+    <section>
+      <div class="detail-head"><h2>Import today</h2><p>Every option is a card, all visible at once.</p></div>
+      <div class="mini"><div style="padding:14px;display:flex;flex-direction:column;gap:10px">
+        <div class="old-card"><h3>1 · Source</h3><div class="rowline"><button class="btn small">Canon EOS R5 · /Volumes/CARD-A</button><span class="muted small">260 files · 18.4 GB</span></div></div>
+        <div class="old-card"><h3>2 · Destination</h3><div class="rowline"><input type="text" value="~/Pictures/Lofoten/2026-11-08" style="flex:1"><button class="btn small">Choose…</button></div></div>
+        <div class="old-card"><h3>3 · Naming &amp; metadata</h3><div class="rowline"><span class="muted">Pattern</span><input type="text" value="{date}_{name}" style="flex:1"><span class="muted">Copyright</span><input type="text" value="© 2026 Dan" style="flex:1"></div></div>
+        <div class="old-card"><h3>4 · Plan</h3><div class="rowline"><span class="muted">248 new · 12 already there · 0 conflicts</span><span class="grow"></span><button class="btn primary">Import</button></div></div>
+      </div></div>
+    </section>
+    <section>
+      <div class="detail-head"><h2>Organize today</h2><p>Four lane buttons, then rules and stats below.</p></div>
+      <div class="mini"><div style="padding:14px;display:flex;flex-direction:column;gap:10px">
+        <div class="old-stats">
+          <div><b class="num">312</b><span>keep</span></div>
+          <div><b class="num">96</b><span>dump</span></div>
+          <div><b class="num">41</b><span>skip</span></div>
+          <div><b class="num">835</b><span>unmarked</span></div>
+        </div>
+        <div class="old-card">
+          <div class="rowline"><button class="btn small" style="flex:1;justify-content:space-between">Keep · 312 <span class="muted">folder…</span></button></div>
+          <div class="rowline"><button class="btn small" style="flex:1;justify-content:space-between">Dump · 96 <span class="muted">trash</span></button></div>
+          <div class="rowline"><button class="btn small" style="flex:1;justify-content:space-between">Skip · 41 <span class="muted">leave</span></button></div>
+          <div class="rowline"><button class="btn small" style="flex:1;justify-content:space-between">Unmarked · 835 <span class="muted">rules…</span></button></div>
+        </div>
+        <div class="old-card"><h3>Plan</h3><div class="rowline"><span class="muted">Nothing planned yet.</span><span class="grow"></span><button class="btn small">Make plan</button><button class="btn small" disabled>Run</button></div></div>
+      </div></div>
+    </section>
+  </div>
+</div>
+<script src="shared.js"></script>
+</body>
+</html>

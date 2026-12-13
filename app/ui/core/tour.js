@@ -65,10 +65,10 @@ function hintBody() {
 const pick = (selector) => () => document.querySelector(selector);
 
 export function startTour() {
-  // The last step points at the empty Cull page, so be there; with a folder open the tour is
-  // just the rail.
+  // The last step points at the empty Cull page and the hint that follows needs the Cull
+  // toolbar, so be on Cull (a replay starts from Settings).
   const folderOpen = env.folderOpen();
-  if (!folderOpen && env.activeModule() !== 'cull') env.showModule('cull');
+  if (env.activeModule() !== 'cull') env.showModule('cull');
   const steps = tourSteps({ folderOpen }).map((s) => ({
     target: pick(s.target), title: s.title, body: s.body, place: s.id === 'start' ? 'below' : 'right',
   }));
