@@ -47,6 +47,24 @@ jobs:
       - name: Test
         run: CULLINATOR_NO_ANALYSIS=1 cargo test -p cullinator-core -p cullinator-cli
 
+      - name: UI unit tests
+        run: node --test 'app/ui/tests/*.test.mjs'
+
+      # Drives the real UI in the runner's installed Chrome; a failure here stops the release.
+      - name: UI smoke test
+        run: |
+          cargo build --release -p cullinator-cli
+          python3 -m venv .smoke-venv
+          .smoke-venv/bin/pip install --quiet playwright pillow
+          .smoke-venv/bin/python scripts/ui-smoke.py --keep-shots smoke-shots
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ui-smoke-shots
+          path: smoke-shots
+          if-no-files-found: ignore
+
       - name: Build the app
         working-directory: app/src-tauri
         run: cargo tauri build --target universal-apple-darwin
