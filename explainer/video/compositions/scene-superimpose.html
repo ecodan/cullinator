@@ -3,7 +3,7 @@
     <div class="stage" id="s-superimpose-stage">
       <div class="window">
         <div class="bar"><i></i><i></i><i></i></div>
-        <video id="s-superimpose-video" data-start="0" data-duration="7.550" data-track-index="0" data-media-start="51.006"
+        <video id="s-superimpose-video" data-start="0" data-duration="7.554" data-track-index="0" data-media-start="50.990"
                src="../media/recording.mp4" muted playsinline></video>
       </div>
       <div class="chip" id="s-superimpose-chip">2 · Cull: superimpose</div>
@@ -45,7 +45,7 @@
       tl.from("#s-superimpose-chip", { opacity: 0, y: -8, duration: 0.3, ease: "power2.out" }, 0.3);
       tl.to("#s-superimpose-chip", { opacity: 0, duration: 0.3, ease: "power2.in" }, 2.5);
       
-      const capWindows = [[1.054, 1.678], [1.678, 2.485], [2.485, 3.293], [3.293, 4.1930000000000005]];
+      const capWindows = [[1.05, 1.684], [1.684, 2.49], [2.49, 3.303], [3.303, 4.203]];
       capWindows.forEach(function (w, i) {
         const el = "#s-superimpose-k" + i;
         const fade = Math.min(0.25, (w[1] - w[0]) / 2);

@@ -33,6 +33,11 @@ Quick checks without a full render: `python3 -m explainer.director --only grid -
 Upload `cullinator-overview.mp4` to YouTube as **Unlisted**, then give the URL to whoever is building the in-app help
 (plan 3): the Help window opens it in the default browser.
 
+## Verify a render
+    python3 -m explainer.verify
+Checks size, frame rate, duration, audio and that no personal string is in any text, and writes one frame per scene to
+`explainer/out/frames/` to look at.
+
 ## Tests
     python3 -m unittest discover -s explainer/tests -t .
 The director tests run the real director (about two minutes). `EXPLAINER_REUSE=1` checks the last recording instead.

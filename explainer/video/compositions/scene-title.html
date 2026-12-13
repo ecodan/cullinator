@@ -3,7 +3,7 @@
     <div class="stage" id="s-title-stage">
       <div class="window">
         <div class="bar"><i></i><i></i><i></i></div>
-        <video id="s-title-video" data-start="0" data-duration="11.176" data-track-index="0" data-media-start="0.173"
+        <video id="s-title-video" data-start="0" data-duration="11.178" data-track-index="0" data-media-start="0.158"
                src="../media/recording.mp4" muted playsinline></video>
       </div>
       <div class="chip" id="s-title-chip">Cullinator</div>
@@ -53,7 +53,7 @@
         tl.to(el, { opacity: 0, duration: fade, ease: "power2.in" }, w[1] - fade);
         tl.set(el, { opacity: 0, visibility: "hidden" }, w[1]);
       });
-      const groups = [[0.08, 1.5], [1.5, 2.9600000000000004], [2.99, 5.16], [5.24, 7.69], [7.84, 8.84], [8.84, 10.97550508293789]];
+      const groups = [[0.08, 1.5], [1.5, 2.9600000000000004], [2.99, 5.16], [5.24, 7.69], [7.84, 8.84], [8.84, 10.97781024996657]];
       groups.forEach(function (g, i) {
         const el = "#s-title-c" + i;
         tl.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.15, ease: "power2.out" }, g[0]);

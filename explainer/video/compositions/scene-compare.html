@@ -3,7 +3,7 @@
     <div class="stage" id="s-compare-stage">
       <div class="window">
         <div class="bar"><i></i><i></i><i></i></div>
-        <video id="s-compare-video" data-start="0" data-duration="7.870" data-track-index="0" data-media-start="43.133"
+        <video id="s-compare-video" data-start="0" data-duration="7.869" data-track-index="0" data-media-start="43.121"
                src="../media/recording.mp4" muted playsinline></video>
       </div>
       <div class="chip" id="s-compare-chip">2 · Cull: compare</div>
@@ -45,7 +45,7 @@
       tl.from("#s-compare-chip", { opacity: 0, y: -8, duration: 0.3, ease: "power2.out" }, 0.3);
       tl.to("#s-compare-chip", { opacity: 0, duration: 0.3, ease: "power2.in" }, 2.5);
       
-      const capWindows = [[1.041, 1.705], [1.705, 2.605], [2.614, 3.224], [3.224, 4.1240000000000006], [4.238, 5.138000000000001]];
+      const capWindows = [[1.04, 1.691], [1.691, 2.591], [2.599, 3.208], [3.208, 4.1080000000000005], [4.246, 5.146000000000001]];
       capWindows.forEach(function (w, i) {
         const el = "#s-compare-k" + i;
         const fade = Math.min(0.25, (w[1] - w[0]) / 2);
@@ -53,7 +53,7 @@
         tl.to(el, { opacity: 0, duration: fade, ease: "power2.in" }, w[1] - fade);
         tl.set(el, { opacity: 0, visibility: "hidden" }, w[1]);
       });
-      const groups = [[0.04, 1.89], [1.92, 3.28], [3.28, 5.16], [5.16, 6.85], [6.86, 7.670008166995831]];
+      const groups = [[0.04, 1.89], [1.92, 3.28], [3.28, 5.16], [5.16, 6.85], [6.86, 7.669091833010316]];
       groups.forEach(function (g, i) {
         const el = "#s-compare-c" + i;
         tl.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.15, ease: "power2.out" }, g[0]);

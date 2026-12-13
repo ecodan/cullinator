@@ -3,7 +3,7 @@
     <div class="stage" id="s-edits-stage">
       <div class="window">
         <div class="bar"><i></i><i></i><i></i></div>
-        <video id="s-edits-video" data-start="0" data-duration="9.810" data-track-index="0" data-media-start="58.556"
+        <video id="s-edits-video" data-start="0" data-duration="9.813" data-track-index="0" data-media-start="58.545"
                src="../media/recording.mp4" muted playsinline></video>
       </div>
       <div class="chip" id="s-edits-chip">2 · Cull: quick edits</div>
@@ -45,7 +45,7 @@
       tl.from("#s-edits-chip", { opacity: 0, y: -8, duration: 0.3, ease: "power2.out" }, 0.3);
       tl.to("#s-edits-chip", { opacity: 0, duration: 0.3, ease: "power2.in" }, 2.5);
       
-      const capWindows = [[1.674, 2.574], [5.542, 6.442]];
+      const capWindows = [[1.671, 2.571], [5.543, 6.4430000000000005]];
       capWindows.forEach(function (w, i) {
         const el = "#s-edits-k" + i;
         const fade = Math.min(0.25, (w[1] - w[0]) / 2);
@@ -53,7 +53,7 @@
         tl.to(el, { opacity: 0, duration: fade, ease: "power2.in" }, w[1] - fade);
         tl.set(el, { opacity: 0, visibility: "hidden" }, w[1]);
       });
-      const groups = [[0.1, 2.2], [2.23, 4.82], [4.87, 6.37], [6.37, 8.5], [8.5, 9.610013332986274]];
+      const groups = [[0.1, 2.2], [2.23, 4.82], [4.87, 6.37], [6.37, 8.5], [8.5, 9.613194875023328]];
       groups.forEach(function (g, i) {
         const el = "#s-edits-c" + i;
         tl.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.15, ease: "power2.out" }, g[0]);

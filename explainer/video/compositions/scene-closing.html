@@ -3,7 +3,7 @@
     <div class="stage" id="s-closing-stage">
       <div class="window">
         <div class="bar"><i></i><i></i><i></i></div>
-        <video id="s-closing-video" data-start="0" data-duration="7.633" data-track-index="0" data-media-start="87.817"
+        <video id="s-closing-video" data-start="0" data-duration="7.636" data-track-index="0" data-media-start="87.815"
                src="../media/recording.mp4" muted playsinline></video>
       </div>
       <div class="chip" id="s-closing-chip">Cullinator</div>
@@ -44,7 +44,7 @@
       tl.from("#s-closing-stage", { opacity: 0, duration: 0.4, ease: "power2.out" }, 0);
       tl.from("#s-closing-chip", { opacity: 0, y: -8, duration: 0.3, ease: "power2.out" }, 0.3);
       tl.to("#s-closing-chip", { opacity: 0, duration: 0.3, ease: "power2.in" }, 2.5);
-      tl.from("#s-closing-end", { opacity: 0, y: 14, duration: 0.5, ease: "power2.out" }, 3.433);
+      tl.from("#s-closing-end", { opacity: 0, y: 14, duration: 0.5, ease: "power2.out" }, 3.436);
       const capWindows = [[0.0, 0.9]];
       capWindows.forEach(function (w, i) {
         const el = "#s-closing-k" + i;
@@ -60,7 +60,7 @@
         tl.to(el, { opacity: 0, duration: 0.12, ease: "power2.in" }, g[1] - 0.12);
         tl.set(el, { opacity: 0, visibility: "hidden" }, g[1]);
       });
-      tl.to("#s-closing-stage", { opacity: 0, duration: 0.5, ease: "power2.in" }, 7.133);
+      tl.to("#s-closing-stage", { opacity: 0, duration: 0.5, ease: "power2.in" }, 7.136);
       window.__timelines["scene-closing"] = tl;
     </script>
   </div>
