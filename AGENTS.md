@@ -33,7 +33,10 @@ cargo test -p cullinator-core --test core pending_files_are_flagged_and_recover 
 ./target/release/cullinator [folder]       # desktop app (Tauri). The UI is embedded at build time: rebuild after UI edits
 ./target/release/cull serve [folder]       # same UI at http://127.0.0.1:4173/?token=... (URL printed), served from app/ui live
 ./target/release/cull --help               # every CLI command
-node --check app/ui/<file>.js              # the only JS check; there is no JS test suite yet
+node --check app/ui/<file>.js              # syntax check for one file
+node --test 'app/ui/tests/*.test.mjs'      # JS tests (Node 22 built-in runner, no npm); includes the locale-key check
+scripts/ui-preview.sh [dir]                # serve a synthetic 60-photo shoot with an isolated home; prints the URL
+python3 scripts/ui-smoke.py                 # browser smoke test of the UI (needs `pip install playwright pillow` and a release `cull`); `--headed`, `--keep-shots DIR`
 scripts/coverage.sh                        # line coverage per file (needs rustup's llvm-tools); `scripts/coverage.sh missed core/src/x.rs` lists uncovered lines
 cargo test -p cullinator-core --test ollama -- --ignored   # optional: the Assistant against a local Ollama model
 cd app/src-tauri && cargo tauri build      # .app and .dmg (needs `cargo install tauri-cli --version "^2"`)
@@ -84,6 +87,22 @@ The core owns all state and file access; front ends hold only a view.
     and `core/actions.js` (named actions and the user keymap).
   - The built-in screens in `modules/` use the same registration calls as plugins (see
     `examples/plugins/hello`).
+  - `core/shell.js` draws the frame and hands each module its slots:
+    - the left rail (one button per registered module, using its `icon`);
+    - the top bar (`toolbar`, `toolbarEnd`);
+    - `scope` (the filter chips and "N of M" count under the top bar);
+    - the left panel: a pinned sidebar the module owns (`#left-body`), or, with
+      `leftPanel: 'library'`, the Library drawer, whose header the shell draws;
+    - the inspector (right panel), and `status` (the status bar).
+  - Shared helpers (each has a `node --test` file):
+    - `core/icons.js`: the inline SVG icon set.
+    - `core/ui.js`: `disclosure` (sections that remember if they are open), `stars`, `keycap`.
+    - `core/popover.js`: menus.
+    - `core/flow.js`: the Grid and Darkroom flow rules and the Library pin rule.
+    - `core/filters.js`: the filter chips and counts.
+  - An action with `layer: 'overlay'` (floating Library, menus) beats other actions on its
+    key while its `when()` passes. Cull's `modules/cull/scope.js` and `status.js` draw the
+    scope bar and the status bar.
 
 ### Feature areas
 
@@ -189,6 +208,16 @@ The core owns all state and file access; front ends hold only a view.
 - Restyle grid tiles on cursor moves; never rebuild them (rebuilding breaks double-click).
 - In compare and superimpose, stepping or switching the highlighted photo emits `cursor`,
   not `view` (`view` resets zoom).
+- Every `subscribe`/`on…` function (`onActionsChanged`, `onRegistryChanged`, events) must
+  return an unsubscribe function: a module's unmount calls them all, and one non-function
+  breaks the whole teardown.
+- Two overlay actions on one key whose `when()` can never both pass must say so with
+  `exclusiveWith`, or Settings → Keyboard reports a false conflict.
+- The Library header is the shell's. Only `#left-body` belongs to the module; a module that
+  clears the whole panel removes the pin button.
+- No `color-mix()` in new CSS (only macOS 13.0/13.1's Safari lacks it, but the oldest supported macOS must render it): add a theme token instead.
+- A flow (Grid, Darkroom) changes only the start view, where Escape goes, and whether the
+  Library starts pinned. Don't add other flow-specific behaviour.
 
 **Performance**
 - Read files with positioned reads, not memory mapping.

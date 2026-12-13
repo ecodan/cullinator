@@ -21,7 +21,7 @@ Edits are **non-destructive**. The photo file is never changed. The edits are ke
 
 ## Using them
 
-Select a photo (the cursor in the grid, or the photo open in Single view), then use the **Quick edits** section of the **Details** tab in the right panel. Its heading is **Adjust**:
+Select a photo (the cursor in the grid, or the photo open in Single view), then use the **Quick edits** section of the inspector in the right panel (click its heading to open it if it is closed):
 
 - **↺ Left** and **Right ↻** rotate.
 - **Crop** enters crop mode (key **R**, Single view only).

@@ -5,7 +5,7 @@ import { t } from '../../core/i18n.js';
 import { imageUrl } from '../../core/backend.js';
 import { state, on, setCursor, compareIds, setComparePhoto } from '../../core/store.js';
 
-const CELL = 108; // width of one thumbnail including its gap, matching styles.css
+const CELL = 110; // width of one thumbnail (104px) plus the 6px gap, matching styles.css
 
 export const paneLetter = (k) => String.fromCharCode(65 + k);
 
@@ -29,7 +29,7 @@ export function createFilmstrip() {
       if (!item) continue;
       const pane = shown.indexOf(id);
       const cell = h('button', {
-        class: `frame${pane >= 0 ? ' shown' : ''}${id === focusedId ? ' focused' : ''}${item.mark === 'dump' ? ' dumped' : ''}`,
+        class: `frame${pane >= 0 ? ' shown' : ''}${comparing && id === focusedId ? ' focused' : ''}${item.mark === 'dump' ? ' dumped' : ''}`,
         role: 'option', 'aria-selected': String(pane >= 0), title: item.name,
         onclick: () => (comparing ? setComparePhoto(id) : setCursor(i)),
       });

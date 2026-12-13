@@ -1,5 +1,7 @@
 // What the UI knows about the open shoot. The core owns the truth; this is a view of it.
 import { call, bumpGeneration } from './backend.js';
+import { freshFilter } from './filters.js';
+import { flowOf, openingView } from './flow.js';
 
 const listeners = new Map();
 export function on(name, fn) {
@@ -17,7 +19,7 @@ export const state = {
   items: new Map(),     // id -> item
   order: [],            // ids in display order, after filter and sort
   counts: { all: 0, unmarked: 0, keep: 0, dump: 0, skip: 0, hidden: 0 },
-  filter: { marks: [], min_score: 0, cameras: [], kinds: [], folder: null, folder_only: false, about: '', hidden: 'leave_out', last_import: false }, // empty list = show all
+  filter: freshFilter(), // empty list = show all
   sort: { by: 'captured', descending: false },
   cursor: 0,            // index into order
   selected: new Set(),  // ids
@@ -125,11 +127,13 @@ export async function openFolder(path) {
   state.cursor = 0;
   state.selected.clear();
   state.view = 'grid';
-  state.filter = { marks: [], min_score: 0, cameras: [], kinds: [], folder: null, folder_only: false, about: '', hidden: 'leave_out', last_import: false };
+  state.filter = freshFilter();
   state.compare = [];
   await refreshStatus();
   await refreshItems();
   await loadSettings();
+  // The flow decides the first view; deciding it here covers every way a folder is opened.
+  state.view = openingView(flowOf(state.settings), state.order.length > 0);
   emit('opened');
 }
 
@@ -141,7 +145,7 @@ export async function rescan() {
   await refreshItems();
   const at = state.order.indexOf(keep);
   if (at >= 0) state.cursor = at;
-  emit('opened');
+  emit('opened', { rescan: true });
 }
 
 /** Re-read all items, then re-apply the filter. Keeps the cursor on the same photo if it can. */

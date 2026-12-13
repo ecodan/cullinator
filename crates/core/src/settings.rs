@@ -57,6 +57,18 @@ pub struct Settings {
     pub organize_draft: crate::organize::rules::RuleSet,
     pub organize_saved: Vec<crate::organize::rules::RuleSet>,
     pub enabled_plugins: Vec<String>,
+    /// The culling flow: `grid` or `darkroom`. It picks which view a shoot opens in, where
+    /// Escape goes, and whether the Library starts pinned. Readers must treat any value other
+    /// than `darkroom` as `grid`; it is not validated here so settings files written by other
+    /// versions keep loading and unknown values are kept as-is.
+    pub cull_flow: String,
+    /// Whether the Library starts pinned (docked) in the Grid flow. Pinning is remembered per
+    /// flow because the two want opposite things: the Grid flow keeps the Library docked beside
+    /// the photos, while the Darkroom flow keeps it floating so the photo gets the room.
+    pub library_pinned_grid: bool,
+    /// Whether the Library starts pinned in the Darkroom flow (floating by default; see
+    /// `library_pinned_grid` for why this is separate).
+    pub library_pinned_darkroom: bool,
     /// Settings this version does not know about are kept, not dropped.
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
@@ -93,6 +105,9 @@ impl Default for Settings {
             organize_draft: Default::default(),
             organize_saved: Vec::new(),
             enabled_plugins: Vec::new(),
+            cull_flow: "grid".into(),
+            library_pinned_grid: true,
+            library_pinned_darkroom: false,
             extra: BTreeMap::new(),
         }
     }
@@ -123,5 +138,38 @@ impl Settings {
         self.recent_folders.retain(|f| f != folder);
         self.recent_folders.insert(0, folder.to_string());
         self.recent_folders.truncate(10);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flow_settings_default_to_grid_flow() {
+        let s: Settings = Settings::default();
+        assert_eq!(s.cull_flow, "grid");
+        assert!(s.library_pinned_grid);
+        assert!(!s.library_pinned_darkroom);
+    }
+
+    #[test]
+    fn older_settings_files_get_flow_defaults() {
+        let s: Settings = serde_json::from_str::<Settings>(r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(s.cull_flow, "grid");
+        assert!(s.library_pinned_grid);
+        assert!(!s.library_pinned_darkroom);
+    }
+
+    #[test]
+    fn flow_settings_round_trip() {
+        let mut s: Settings = Settings::default();
+        s.cull_flow = "darkroom".into();
+        s.library_pinned_darkroom = true;
+        let text: String = serde_json::to_string(&s).unwrap();
+        let back: Settings = serde_json::from_str(&text).unwrap();
+        assert_eq!(back, s);
+        assert!(!back.extra.contains_key("cull_flow"));
+        assert!(!back.extra.contains_key("library_pinned_darkroom"));
     }
 }

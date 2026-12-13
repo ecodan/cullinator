@@ -12,12 +12,14 @@ In the tables, **Cmd** is the Command key. Keys shown with no modifier are plain
 | **Cmd+R** | Refresh the folder (look for new or removed photos) |
 | **Cmd+J** | Show or hide the Assistant |
 | **P** | Show or hide the right panel |
+| **B** | Show or hide the Library (Cull) |
+| **Esc** | Close the floating Library, or an open menu, first |
 | **Cmd+1** | Go to 1 Import |
 | **Cmd+2** | Go to 2 Cull |
 | **Cmd+3** | Go to 3 Organize |
 | **Cmd+,** | Go to Settings |
 
-If you enable plugins that add tabs, the numbers follow the order of the tabs.
+If you enable plugins that add stages to the left rail, the numbers follow the order of the rail.
 
 ## Move around (Cull)
 
@@ -36,8 +38,9 @@ If you enable plugins that add tabs, the numbers follow the order of the tabs.
 
 | Key | Action | Where |
 |---|---|---|
-| **Enter** or **Space** | Open the photo, or go back to the grid | Grid, Single, Compare, Superimpose |
-| **Esc** or **G** | Back to the grid | Single, Compare, Superimpose |
+| **Enter** or **Space** | Open the photo, or go back to the grid (a focused button or menu item is pressed instead) | Grid, Single, Compare, Superimpose |
+| **G** | Go to the grid | Single, Compare, Superimpose |
+| **Esc** | Step back: to the grid (in Darkroom flow, Compare and Superimpose step back to Single first) | Single, Compare, Superimpose |
 | **C** | Compare side by side (press again to leave) | Anywhere in Cull |
 | **O** | Superimpose two photos (press again to leave) | Anywhere in Cull |
 | **X** | Flip between the superimposed photos | Superimpose |
@@ -110,5 +113,9 @@ Pressing a mark key on a photo that already has that mark clears it.
 4. **Clear** removes all keys from the action. **Reset** (per action) and **Reset all** go back to the defaults.
 
 If a key is used by two actions that could be active at the same time, a note says "Also used by: …". Fix it by changing one of them. Changes are saved at once in your settings file.
+
+## Esc
+
+**Esc** closes the topmost thing first: an open menu, then the floating Library, then it leaves the view. In Grid flow it always returns to the grid; in Darkroom flow it goes Compare or Superimpose, then Single, then the grid.
 
 Plugins can add their own actions and automations; they appear in the same list.

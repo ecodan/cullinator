@@ -2,15 +2,21 @@
 import { h, clear } from '../../core/dom.js';
 import { t, formatNumber } from '../../core/i18n.js';
 import { registerModule } from '../../core/registry.js';
-import { registerAction, setContext, keysFor } from '../../core/actions.js';
+import { registerAction, setContext, keysFor, onActionsChanged } from '../../core/actions.js';
+import { icon } from '../../core/icons.js';
+import { formatCombo, keycap } from '../../core/ui.js';
+import { statusHints, pickKey } from './status.js';
+import { openMenu } from '../../core/popover.js';
+import { flowOf, startView, escapeTarget, pinnedDefault } from '../../core/flow.js';
 import {
-  state, on, setCursor, setView, setSort, setFilter, mark, score, selectAll, rescan, saveSettings, compareIds, applyMark, cursorId, toggleHidden,
+  state, on, emit, setCursor, setView, setFilter, saveSettings, mark, score, selectAll, rescan, compareIds, applyMark, cursorId, toggleHidden,
 } from '../../core/store.js';
-import { chooseFolder, openPath } from '../../core/shell.js';
+import { chooseFolder, openPath, setLibrary, setLibraryBadge, showModule } from '../../core/shell.js';
 import { createGrid } from './grid.js';
 import { createViewer } from './viewer.js';
 import { createFilmstrip } from './filmstrip.js';
 import { renderLeft, renderDetails } from './panels.js';
+import { createScope } from './scope.js';
 import { registerEdits } from './edits.js';
 
 let grid = null;
@@ -35,7 +41,9 @@ function registerActions() {
   const view = { group: 'actions.group.view' };
   // Not in crop mode, where Enter applies the crop.
   act('view.open', ['Enter', 'Space'], () => setView(state.view === 'grid' ? 'single' : 'grid'), { ...view, views: ['grid', ...VIEWER] });
-  act('view.grid', ['Escape', 'G'], () => setView('grid'), { ...view, views: VIEWER });
+  act('view.grid', ['G'], () => setView('grid'), { ...view, views: VIEWER });
+  // Escape steps back; in the darkroom flow that is Compare or Superimpose to Single, then the grid.
+  act('view.back', ['Escape'], () => setView(escapeTarget(flowOf(state.settings), state.view)), { ...view, views: VIEWER });
   act('view.compare', ['C'], () => setView(state.view === 'compare' ? 'grid' : 'compare'), view);
   act('view.superimpose', ['O'], () => setView(state.view === 'super' ? 'grid' : 'super'), view);
   act('super.flip', ['X'], () => viewer && viewer.flipSuper(), { ...view, views: ['super'] });
@@ -87,55 +95,42 @@ function emptyState() {
 }
 
 function mount(host) {
-  const toolbar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('cull.toolbar') });
   const stage = h('div', { style: { flex: '1', display: 'flex', flexDirection: 'column', minHeight: '0' } });
   grid = createGrid();
   viewer = createViewer();
   strip = createFilmstrip();
   const hint = (id) => { const k = keysFor(id)[0]; return k ? ` (${k})` : ''; };
-  const key = (id) => keysFor(id)[0] || '';
+  // The label shows the first key that is not Escape (pickKey), which reads better in a tooltip.
+  const keyLabel = (id) => { const keys = keysFor(id); const k = pickKey(keys); return k ? ` (${formatCombo(k)})` : ''; };
 
   function drawToolbar() {
-    clear(toolbar);
+    clear(host.toolbar);
+    clear(host.toolbarEnd);
     if (!state.status.open) return;
-    const viewBtn = (v, label, action) => h('button', { class: 'btn', 'aria-pressed': String(state.view === v), title: t(label) + hint(action), onclick: () => setView(v) }, t(label));
-    toolbar.append(h('div', { class: 'seg', role: 'group', 'aria-label': t('cull.layout') },
-      viewBtn('grid', 'cull.view.grid', 'view.grid'), viewBtn('single', 'cull.view.single', 'view.open'),
-      viewBtn('compare', 'cull.view.compare', 'view.compare'), viewBtn('super', 'cull.view.super', 'view.superimpose')));
-    if (state.view === 'grid') {
-      toolbar.append(
-        h('label', { class: 'row' }, t('cull.size'), h('input', {
-          type: 'range', min: '120', max: '420', step: '20', value: String(state.settings.thumb_size || 220),
-          oninput: (e) => { state.settings.thumb_size = Number(e.target.value); grid.render(); },
-          onchange: (e) => saveSettings({ thumb_size: Number(e.target.value) }),
-        })),
-        h('label', { class: 'row' }, t('cull.sort'), h('select', { onchange: (e) => setSort({ by: e.target.value }) },
-          ['captured', 'name', 'score'].map((v) => h('option', { value: v, selected: state.sort.by === v }, t(`cull.sort.${v}`))))),
-        h('button', { class: 'btn', 'aria-pressed': String(state.sort.descending), onclick: () => setSort({ descending: !state.sort.descending }) },
-          t(state.sort.descending ? 'cull.sort.descending' : 'cull.sort.ascending')),
-      );
-    } else {
-      toolbar.append(h('div', { class: 'seg', role: 'group', 'aria-label': t('cull.zoom') },
-        h('button', { class: 'btn', onclick: () => viewer.resetZoom() }, t('cull.zoom.fit')),
-        h('button', { class: 'btn', onclick: () => viewer.zoomActual(), title: hint('zoom.actual').trim() }, t('cull.zoom.actual')),
-        h('button', { class: 'btn', 'aria-label': t('action.zoom.out'), onclick: () => viewer.zoomOut() }, '−'),
-        h('button', { class: 'btn', 'aria-label': t('action.zoom.in'), onclick: () => viewer.zoomIn() }, '+')));
-      if (state.view === 'super') {
-        const s = viewer.superState();
-        toolbar.append(
-          h('label', { class: 'row' }, t('cull.super.mix'), h('input', { type: 'range', min: '0', max: '100', value: String(Math.round(s.opacity * 100)), oninput: (e) => viewer.setSuper({ opacity: Number(e.target.value) / 100 }) })),
-          h('button', { class: 'btn', onclick: () => viewer.flipSuper() }, t('cull.super.flip') + hint('super.flip')),
-          h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.difference, onchange: (e) => viewer.setSuper({ difference: e.target.checked }) }), t('cull.super.difference')));
-      }
-      if (state.view !== 'single') {
-        toolbar.append(h('button', { class: 'btn', onclick: () => viewer.switchPane(), title: t('action.compare.switch') + hint('compare.switch') }, t('cull.compare.switch')));
-        toolbar.append(h('button', { class: 'btn', onclick: keepFocused }, t('cull.keep_focused') + hint('compare.keep_focused')));
-      }
-    }
-    toolbar.append(h('span', { class: 'grow' }));
-    if (state.view === 'grid' && state.selected.size > 1) toolbar.append(h('span', { class: 'muted' }, t('cull.selected', { count: state.selected.size })));
-    toolbar.append(h('button', { class: 'btn', onclick: () => rescan(), title: t('cull.rescan.help') + hint('shoot.rescan') }, t('cull.rescan')));
+    const viewBtn = (v, label, action, ic) => h('button', {
+      class: 'btn', type: 'button', 'aria-pressed': String(state.view === v), title: t(label) + keyLabel(action), onclick: () => setView(v),
+    }, icon(ic, { size: 15 }), h('span', { class: 'label' }, t(label)));
+    host.toolbar.append(h('div', { class: 'seg', role: 'group', 'aria-label': t('cull.layout') },
+      viewBtn('grid', 'cull.view.grid', 'view.grid', 'grid'), viewBtn('single', 'cull.view.single', 'view.open', 'single'),
+      viewBtn('compare', 'cull.view.compare', 'view.compare', 'compare'), viewBtn('super', 'cull.view.super', 'view.superimpose', 'super')));
+    if (state.view === 'grid' && state.selected.size > 1) host.toolbarEnd.append(h('span', { class: 'muted' }, t('cull.selected', { count: state.selected.size })));
+    host.toolbarEnd.append(h('button', { class: 'btn', onclick: () => rescan(), title: t('cull.rescan.help') + hint('shoot.rescan') }, t('cull.rescan')));
+    const flow = flowOf(state.settings);
+    const flowBtn = h('button', {
+      class: 'btn flowbtn', type: 'button', 'aria-haspopup': 'menu', title: t('cull.flow'), 'aria-label': `${t('cull.flow')}: ${t(`flow.${flow}`)}`,
+      onclick: () => openMenu(flowBtn, ['grid', 'darkroom'].map((f) => ({ label: t(`flow.${f}`), checked: f === flow, run: () => chooseFlow(f) })), { label: t('cull.flow') }),
+    }, icon(flow === 'darkroom' ? 'film' : 'grid', { size: 15 }), h('span', { class: 'label' }, t(`flow.${flow}`)), icon('chevron', { size: 12 }));
+    host.toolbarEnd.append(flowBtn);
   }
+
+  async function chooseFlow(flow) {
+    if (flow === flowOf(state.settings)) return;
+    try { await saveSettings({ cull_flow: flow }); } catch (e) { emit('error', e.message); return; }
+    setLibrary({ open: pinnedDefault(state.settings, flow) });
+    if (startView(flow) === 'single' && state.view === 'grid' && state.order.length) setView('single');
+  }
+
+  const scope = createScope(host.scope, { grid: () => grid, viewer: () => viewer, keepFocused });
 
   function drawStage() {
     clear(stage);
@@ -152,6 +147,12 @@ function mount(host) {
     }
   }
 
+  // Settings renders on show, so the keyboard card exists by the next frame.
+  function openShortcuts() {
+    showModule('settings');
+    requestAnimationFrame(() => document.getElementById('settings-keyboard')?.scrollIntoView({ block: 'start' }));
+  }
+
   function drawStatus() {
     clear(host.status);
     if (!state.status.open) { host.status.append(h('span', {}, t('status.no_folder'))); return; }
@@ -162,34 +163,38 @@ function mount(host) {
       h('span', {}, p.done < p.total ? t('status.thumbs', { done: formatNumber(p.done), total: formatNumber(p.total) }) : t('status.photos', { count: p.total })),
       p.pending ? h('span', { class: 'conflict' }, t('status.pending', { count: p.pending })) : null,
       h('span', { class: 'grow' }),
-      h('span', { class: 'hint' }, t(`status.hint.${state.view === 'super' ? 'compare' : state.view}`, {
-        keep: key('mark.keep'), skip: key('mark.skip'), dump: key('mark.dump'), compare: key('view.compare'), superimpose: key('view.superimpose'), switch: key('compare.switch'),
-      })),
+      h('span', { class: 'keyhints' }, statusHints(state.view, keysFor).map((x) => h('span', { class: 'keyhint' }, keycap(x.key), t(x.label)))),
+      h('button', { class: 'btn quiet', type: 'button', title: t('status.shortcuts.help'), onclick: openShortcuts }, t('status.shortcuts')),
     ].filter(Boolean));
   }
 
-  host.main.append(toolbar, stage);
+  host.main.append(stage);
   const stopLeft = renderLeft(host.left);
   const stopDetails = renderDetails(host.details);
-  drawToolbar(); drawStage(); drawStatus();
+  drawToolbar(); scope.draw(); drawStage(); drawStatus();
   const off = [
-    on('view', () => { drawToolbar(); drawStage(); drawStatus(); }),
-    on('opened', () => { drawToolbar(); drawStage(); drawStatus(); }),
-    on('order', () => { drawToolbar(); drawStatus(); }),
-    on('cursor', drawToolbar),
-    on('super', drawToolbar),
+    on('view', () => { drawToolbar(); scope.draw(); drawStage(); drawStatus(); }),
+    on('opened', () => {
+      drawToolbar(); scope.draw(); drawStage(); drawStatus();
+    }),
+    on('settings', drawToolbar),
+    on('order', () => { drawToolbar(); scope.draw(); drawStatus(); }),
+    on('items', scope.draw),
+    on('cursor', () => { drawToolbar(); if (state.view === 'compare' || state.view === 'super') scope.draw(); }),
+    on('super', () => { drawToolbar(); scope.draw(); }),
     on('progress', drawStatus),
+    onActionsChanged(drawStatus),
   ];
   return () => {
     off.forEach((f) => f());
-    stopLeft(); stopDetails();
+    stopLeft(); stopDetails(); scope.destroy(); setLibraryBadge(0);
     grid.destroy(); viewer.destroy(); strip.destroy();
     grid = null; viewer = null; strip = null;
   };
 }
 
 export function registerCull() {
-  registerModule({ id: 'cull', title: 'module.cull', order: 20, usesRightPanel: true, mount });
+  registerModule({ id: 'cull', title: 'module.cull', label: 'rail.cull', icon: 'image', order: 20, usesRightPanel: true, leftPanel: 'library', mount });
   registerActions();
   registerEdits(() => viewer && viewer.startCrop(), () => (viewer ? viewer.cropping() : null));
 }

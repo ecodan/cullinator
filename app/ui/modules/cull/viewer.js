@@ -2,12 +2,14 @@
 // the core; the full embedded preview is fetched only when you zoom in. A Live Photo's motion
 // plays over its photo on request, once, and then the photo shows again.
 import { h, clear } from '../../core/dom.js';
-import { t } from '../../core/i18n.js';
+import { t, formatNumber } from '../../core/i18n.js';
+import { icon } from '../../core/icons.js';
+import { formatCombo } from '../../core/ui.js';
 import { call, imageUrl, motionUrl } from '../../core/backend.js';
-import { setContext } from '../../core/actions.js';
+import { setContext, runAction, keysFor } from '../../core/actions.js';
 import { startCrop } from './crop.js';
 import { commit } from './edits.js';
-import { state, on, emit, cursorId, compareIds, setCursor, focusPane, stepCompare } from '../../core/store.js';
+import { state, on, emit, cursorId, compareIds, targetIds, setCursor, focusPane, stepCompare } from '../../core/store.js';
 import { paneLetter } from './filmstrip.js';
 
 const PRELOAD = 2;
@@ -20,6 +22,10 @@ export function createViewer() {
   let token = 0;
   let superOpacity = 0.5;
   let superDifference = false;
+
+  // The floating bar and the photo pills are built once and put back after every redraw (which
+  // clears the root). Events only change their attributes, text and `hidden`, never the elements.
+  const chrome = buildChrome();
 
   // Ask for a preview sized to this window in device pixels, in coarse steps so URLs repeat.
   const viewLong = () => Math.ceil(Math.max(root.clientWidth || window.innerWidth, root.clientHeight || window.innerHeight) * window.devicePixelRatio / 256) * 256;
@@ -58,6 +64,7 @@ export function createViewer() {
         big.decode().then(() => { f.img.src = big.src; }).catch(() => {});
       }
     }
+    updateChrome();
     emit('zoom', zoom);
   }
 
@@ -129,6 +136,7 @@ export function createViewer() {
     playing.video.remove();
     root.querySelectorAll('.livechip.playing').forEach((c) => c.classList.remove('playing'));
     playing = null;
+    updateChrome();
   }
 
   /** Play the motion of the Live Photo in `pane` (or stop it if it is playing). */
@@ -153,6 +161,7 @@ export function createViewer() {
     pane.append(video);
     pane.querySelector('.livechip')?.classList.add('playing');
     playing = { id, video };
+    updateChrome();
     video.play().catch(done);
   }
 
@@ -164,12 +173,29 @@ export function createViewer() {
     playMotion(root.querySelectorAll('.pane')[k], ids[k]);
   }
 
+  /** A comparison pane's own mark and score, so the other photo's mark stays visible. Created once per pane. */
+  function updatePaneMark(pane, item) {
+    let box = pane.querySelector('.panemark');
+    if (!box) {
+      box = h('span', { class: 'vpill panemark' }, h('span', { class: 'badge' }),
+        h('span', { class: 'vscore' }, icon('star', { size: 12 }), h('span')));
+      pane.append(box);
+    }
+    const [badge, score] = box.children;
+    const m = item.mark !== 'none' ? item.mark : null;
+    badge.hidden = !m;
+    badge.className = `badge ${m || ''}`;
+    badge.textContent = m ? t(`mark.${m}`) : '';
+    score.hidden = !(item.score > 0);
+    score.lastChild.textContent = formatNumber(item.score);
+    box.hidden = !m && score.hidden;
+  }
+
   function decorate(pane, id, letter) {
     const item = state.items.get(id);
-    pane.querySelectorAll('.badge, .scorechip, .label, .livechip').forEach((n) => n.remove());
+    pane.querySelectorAll('.label, .livechip').forEach((n) => n.remove());
     if (!item) return;
-    if (item.mark !== 'none') pane.append(h('span', { class: `badge ${item.mark}` }, t(`mark.${item.mark}`)));
-    if (item.score > 0) pane.append(h('span', { class: 'scorechip' }, t('grid.score', { score: item.score })));
+    if (letter && !pane.classList.contains('super')) updatePaneMark(pane, item);
     if (item.motion && !pane.classList.contains('super')) {
       const chip = h('button', {
         class: `livechip${playing && playing.id === id ? ' playing' : ''}`,
@@ -183,6 +209,87 @@ export function createViewer() {
     const at = state.order.indexOf(id);
     const text = t('viewer.label', { name: item.name, index: at + 1, total: state.order.length });
     pane.append(h('div', { class: 'label' }, letter ? h('span', { class: 'letter' }, letter) : null, text));
+  }
+
+  /** Build the bar and pills. Every button runs the named action, so keys and buttons agree. */
+  function buildChrome() {
+    const btn = (cls, action, ic, labelKey, withText) => h('button', {
+      class: `vb ${cls}`, type: 'button', 'aria-label': t(labelKey), onclick: () => runAction(action),
+    }, icon(ic, { size: 14 }), withText ? h('span', { class: 'label' }, t(withText)) : null);
+    const prev = btn('prev', 'nav.prev', 'chevron-l', 'action.nav.prev');
+    const next = btn('next', 'nav.next', 'chevron-r', 'action.nav.next');
+    const marks = ['keep', 'dump', 'skip'].map((m) => btn(`mk ${m}`, `mark.${m}`, { keep: 'check', dump: 'x', skip: 'skip' }[m], `mark.action.${m}`, `mark.action.${m}`));
+    const zout = btn('zout', 'zoom.out', 'zoom-out', 'action.zoom.out');
+    const fitIcon = icon('fit', { size: 14 });
+    const fitText = h('span', { class: 'label' });
+    const fit = h('button', { class: 'vb fit', type: 'button', onclick: () => runAction('zoom.actual') }, fitIcon, fitText);
+    const zin = btn('zin', 'zoom.in', 'zoom', 'action.zoom.in');
+    const play = btn('play', 'motion.play', 'play', 'action.motion.play');
+    const bar = h('div', { class: 'vbar', role: 'toolbar', 'aria-label': t('viewer.bar'),
+      onmousedown: (e) => e.stopPropagation(), ondblclick: (e) => e.stopPropagation() },
+    prev, next, h('span', { class: 'vsep' }), ...marks, h('span', { class: 'vsep' }), zout, fit, zin, h('span', { class: 'vsep play-sep' }), play);
+    const badge = h('span', { class: 'badge' });
+    const scoreText = h('span');
+    const score = h('span', { class: 'vscore' }, icon('star', { size: 12 }), scoreText);
+    const position = h('span', { class: 'vpill br' });
+    const el = h('div', { class: 'vchrome' }, h('span', { class: 'vpill tr' }, badge, score), position, bar);
+    return { el, bar, prev, next, marks, zout, fit, fitText, zin, play, badge, score, scoreText, position };
+  }
+
+  const keyTitle = (action, label) => {
+    const k = keysFor(action)[0];
+    return k ? `${label} (${formatCombo(k)})` : label;
+  };
+
+  /** Zoom as the pill shows it: Fit, or the share of the photo's own pixels on screen. */
+  function zoomText() {
+    if (zoom === 1) return t('cull.zoom.fit');
+    const percent = Math.round((zoom / actualSizeZoom()) * 100);
+    return t('viewer.zoom_percent', { percent: formatNumber(percent) });
+  }
+
+  /** Bring the bar and pills up to date with the focused photo and zoom. Attributes only. */
+  function updateChrome() {
+    if (!root.isConnected || state.view === 'grid') return;
+    const c = chrome;
+    root.dataset.view = state.view;
+    const id = targetIds()[0];
+    const item = id == null ? null : state.items.get(id);
+    const single = state.view === 'single';
+    const first = state.order.indexOf(id) <= 0;
+    c.prev.disabled = single ? state.cursor <= 0 : first;
+    c.next.disabled = single ? state.cursor >= state.order.length - 1 : state.order.indexOf(id) >= state.order.length - 1;
+    c.prev.title = keyTitle('nav.prev', t('action.nav.prev'));
+    c.next.title = keyTitle('nav.next', t('action.nav.next'));
+    ['keep', 'dump', 'skip'].forEach((m, i) => {
+      const b = c.marks[i];
+      b.disabled = !item;
+      b.setAttribute('aria-pressed', String(item?.mark === m));
+      b.title = keyTitle(`mark.${m}`, t(`mark.action.${m}`));
+    });
+    c.zout.disabled = zoom <= 1;
+    c.zout.title = keyTitle('zoom.out', t('action.zoom.out'));
+    c.zin.title = keyTitle('zoom.in', t('action.zoom.in'));
+    const atFit = zoom === 1;
+    c.fitText.textContent = atFit ? t('cull.zoom.actual') : t('cull.zoom.fit');
+    c.fit.setAttribute('aria-label', atFit ? t('viewer.zoom_actual') : t('viewer.zoom_fit'));
+    c.fit.title = keyTitle('zoom.actual', t('action.zoom.actual'));
+    const canPlay = !!item?.motion && state.view !== 'super';
+    c.play.hidden = !canPlay;
+    c.bar.querySelector('.play-sep').hidden = !canPlay;
+    c.play.setAttribute('aria-pressed', String(!!playing && playing.id === id));
+    c.play.title = keyTitle('motion.play', t('action.motion.play'));
+    const m = item && item.mark !== 'none' ? item.mark : null;
+    c.badge.hidden = !m;
+    c.badge.className = `badge ${m || ''}`;
+    c.badge.textContent = m ? t(`mark.${m}`) : '';
+    c.score.hidden = !(item && item.score > 0);
+    c.scoreText.textContent = item ? formatNumber(item.score) : '';
+    c.score.title = item ? t('grid.score', { score: item.score }) : '';
+    c.el.querySelector('.vpill.tr').hidden = state.view === 'compare' || (!m && c.score.hidden);
+    const at = state.order.indexOf(id);
+    c.position.hidden = !item || at < 0;
+    c.position.textContent = t('viewer.position', { index: formatNumber(at + 1), total: formatNumber(state.order.length), zoom: zoomText() });
   }
 
   function place(pane, id, mine, style) {
@@ -242,7 +349,8 @@ export function createViewer() {
     if (playing) { playing.video.pause(); playing = null; }
     staleWhilePlaying = false;
     clear(root);
-    if (!ids.length) { root.append(h('div', { class: 'empty' }, t('viewer.nothing'))); return; }
+    root.append(chrome.el);
+    if (!ids.length) { root.append(h('div', { class: 'empty' }, t('viewer.nothing'))); updateChrome(); return; }
     if (state.view === 'super' && ids.length >= 2) {
       const pane = h('div', { class: 'pane super focused' });
       place(pane, ids[1], mine, { opacity: String(superOpacity), mixBlendMode: superDifference ? 'difference' : 'normal', zIndex: '1' });
@@ -260,6 +368,7 @@ export function createViewer() {
       });
     }
     applyTransform();
+    updateChrome();
   }
 
   root.addEventListener('wheel', (e) => {
@@ -287,7 +396,7 @@ export function createViewer() {
   const off = [
     on('cursor', render),
     on('order', render),
-    on('items', () => { if (playing) staleWhilePlaying = true; else render(); }),
+    on('items', () => { if (playing) { staleWhilePlaying = true; updateChrome(); } else render(); }),
     on('edited', refreshEdited),
     on('view', () => { if (cropping) cropping.cancel(); if (state.view !== 'grid') { zoom = 1; pan = { x: 0, y: 0 }; } render(); }),
     on('marks', () => {
@@ -296,6 +405,7 @@ export function createViewer() {
         const at = state.view === 'super' ? Math.min(state.focusPane, 1) : k;
         decorate(pane, ids[at], ids.length > 1 ? paneLetter(at) : null);
       });
+      updateChrome();
     }),
   ];
 

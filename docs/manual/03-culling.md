@@ -1,6 +1,6 @@
 # 3. Culling
 
-The **2 Cull** tab is where you look through a folder and decide what to keep. It never decodes raw sensor data while you browse: it shows the full-size JPEG preview that the camera embeds in every raw file. That is why the grid appears at once and photos open without waiting.
+**Cull** (the second stage in the left rail, key **Cmd+2**) is where you look through a folder and decide what to keep. It never decodes raw sensor data while you browse: it shows the full-size JPEG preview that the camera embeds in every raw file. That is why the grid appears at once and photos open without waiting.
 
 It shows raw files (Canon CR3 and CR2, Nikon NEF, Sony ARW, DNG), JPEG, and HEIC/HEIF. HEIC photos (the iPhone's usual format) are decoded by macOS, which takes a moment longer per photo the first time; thumbnails are kept afterwards. A DNG whose embedded preview is small (some converters write only a thumbnail) is decoded by macOS too.
 
@@ -12,18 +12,42 @@ Files that are still being copied into the folder show as "Still copying…" and
 
 **Refresh folder** (**Cmd+R**) looks in the folder again for photos that were added, changed or removed. Your marks are kept.
 
+## Flows
+
+Cull has two flows, which set how a shoot opens and where **Esc** goes. Choose one with the flow button at the right of the top bar (it shows **Grid flow** or **Darkroom flow**), or set it in **Settings → Culling** with **Cull opens in**. Your choice is remembered.
+
+- **Grid flow** starts on the grid, the contact sheet. **G** goes to the grid from any view, **Esc** steps back to it from Single, Compare or Superimpose, and the Library is pinned beside the photos.
+- **Darkroom flow** opens a shoot in Single, with the filmstrip and the edit panel, and the Library floats over the photo when you ask for it. **Esc** from Compare or Superimpose steps back to Single, and **Esc** from Single goes to the grid. **G** still goes straight to the grid.
+
+Both flows have the same four views and the same keys. Switching flow does not change your marks, filters or photos.
+
+## The Library
+
+The **Library** holds the folder list and the filters (see Filters below). Show or hide it with the **Library** button on the left rail or **B**.
+
+- **Pinned**: the Library sits beside the photos and stays open. Use the pin button in its header.
+- **Floating**: the Library opens over the photo and closes with **Esc**, with its close button, or when you click the photo area. Pinned or floating is remembered separately for each flow, so Grid flow can keep it open while Darkroom flow keeps it out of the way. **Settings → Culling → Keep the Library pinned** has one tick box for each flow; it decides how the Library starts when you enter that flow.
+
 ## The four views
 
-Choose a view with the buttons at the top or the keys shown below.
+Choose a view with the four buttons at the top (Grid, Single, Compare, Superimpose; hover one to see its key) or the keys shown below.
 
 | View | Use it to | How to enter |
 |---|---|---|
-| **Grid** | See many photos at once. Choose tile size with **Size**; choose the **Sort** (Capture time, File name, Score) and **Ascending** or **Descending**. | **Esc** or **G** from another view |
+| **Grid** | See many photos at once. Choose tile size with **Size**; choose the **Sort** (Capture time, File name, Score) and **Ascending** or **Descending**. | **G** from Single, Compare or Superimpose; **Esc** also steps back (see Flows) |
 | **Single** | Look at one photo large, with a filmstrip of neighbours. | **Enter** or **Space** on a photo, or double-click it |
 | **Compare** | Put two to four photos side by side with linked zoom and pan. | **C** |
 | **Superimpose** | Overlay two photos and flip between them or blend them. | **O** |
 
-In the grid, a small label shows **RAW**, **JPEG**, **HEIC**, **RAW+JPEG** or **RAW+HEIF** (a pair), the score, the mark, an **Edited** badge for photos with quick edits, and a **LIVE** badge for Live Photos.
+Each tile in the grid shows the file name and, for a scored photo, a star and the score. A marked photo carries a **Keep**, **Dump** or **Skip** badge (dumped photos are dimmed), an **Edited** badge marks photos with quick edits, and a **LIVE** badge marks Live Photos. Hover a tile to see the file name and its type: **RAW**, **JPEG**, **HEIC**, **RAW+JPEG** or **RAW+HEIF** (a pair).
+
+### The photo controls
+
+In Single, Compare and Superimpose the photos carry their own controls, so the mouse can do everything the keys do:
+
+- A **floating bar** at the bottom: **previous** and **next** photo; **Keep**, **Dump** and **Skip**; zoom out, **Fit** or **100%** (click to toggle) and zoom in; and, for a Live Photo, **Play**. Hover a button to see its key.
+- A **pill at the top right** shows the photo's mark and score (it is hidden in Compare, where each pane has its own).
+- A **pill at the bottom right** shows where you are and the zoom: for example "12 / 240 · Fit".
 
 ### Live Photos
 
@@ -75,31 +99,34 @@ Every photo has a **mark** and a **score**. They are separate.
 - Press a mark key again on a photo that already has that mark to clear it.
 - In Single view, marking a photo moves on to the next one, so you can go through a shoot with one hand on the keys.
 - **Score** 1 to 5 with **1** to **5** (**0** clears the score). The score is written to the photo's `.xmp` sidecar as a star rating (see [chapter 7](07-sidecars.md)).
-- The **Details** tab in the right panel has the same buttons: **Keep**, **Dump**, **Skip**, and 1 to 5. Clicking the active score clears it.
+- The inspector in the right panel has the same buttons: under the photo's name and camera details, **Keep**, **Dump** and **Skip**, and five stars for the score. Clicking the active score clears it. Below them are two sections: **Info** (capture time, camera, lens, exposure, file, folder) and **Quick edits**. Info starts open and Quick edits closed, in either flow; open or close either by clicking its heading, and Cullinator remembers your choice. With several photos selected, the inspector shows how many and applies marks, scores and quick edits to all of them.
 - Marking changes nothing on disk beyond Cullinator's own state file. Dumped photos are not deleted until you run [Organize](05-organize.md).
 
 The status bar always shows the counts: "Keep n · Dump n · Skip n · Unmarked n".
 
 ## Hiding photos
 
-**H** hides the photo (or unhides it if it was hidden). A hidden photo stays in the folder and keeps its mark and score; it simply drops out of the grid until shown again. Hidden photos are counted separately. The **Hidden photos** tick box in the left panel (it appears when something is hidden) shows them again, and **Shift+H** toggles it. The Assistant can hide photos too (with Undo).
+**H** hides the photo (or unhides it if it was hidden). A hidden photo stays in the folder and keeps its mark and score; it simply drops out of the grid until shown again. Hidden photos are counted separately. The **Hidden photos** tick box in the Library (it appears when something is hidden) shows them again, and **Shift+H** toggles it. The Assistant can hide photos too (with Undo).
 
 ## Filters
 
-The left panel narrows what the grid shows. Filters combine. Boxes within one group mean "any of these"; with nothing ticked, everything is shown ("Nothing ticked: showing all").
+The Library narrows what the grid shows. Filters combine. Within one group the choices mean "any of these"; with nothing chosen in a group, that group does not narrow anything. The groups, top to bottom:
 
 | Filter | What it does |
 |---|---|
-| **Folders** | Click a folder to look inside it. **Include subfolders**: ticked shows the chosen folder and everything below it; unticked only the photos directly in it. |
 | **Contains** | Search by what is in the photos (below). Only shown on Macs where it works. |
-| **Show** | Tick **Unmarked**, **Keep**, **Dump**, **Skip**. Each has a count. |
-| **Minimum score** | **Any**, or 1 to 5 "or more". |
-| **Last import** | Only the photos the most recent import brought in (appears when there was one). |
-| **Hidden photos** | Include hidden photos again. |
-| **Camera** | Tick the camera models in this folder. |
-| **File type** | **Raw**, **JPEG** or **HEIC**. |
+| **Folders** | Click a folder to look inside it. **Include subfolders**: ticked shows the chosen folder and everything below it; unticked only the photos directly in it. |
+| **Marks** | Four buttons: **Unmarked**, **Keep**, **Dump**, **Skip**, each with a count. Press one or more to show only those; with none pressed, every mark is shown. |
+| **Minimum score** | Five stars. Click the Nth star to show photos scored N or more; click the active star again to go back to "any score". |
+| **Last import**, **Hidden photos** | Tick boxes that appear only when they apply: the photos the most recent import brought in, and hidden photos shown again. |
+| **Camera** | Tick the camera models in this folder (closed until you open it). |
+| **File type** | **Raw**, **JPEG** or **HEIC** (closed until you open it). |
 
 **Clear** next to a group removes its ticks. Keys: **Shift+E** shows all marks; **Shift+U**, **Shift+A**, **Shift+D**, **Shift+S** tick or untick Unmarked, Keep, Dump, Skip.
+
+### The scope bar
+
+The bar under the top bar says what you are looking at. It shows one chip for each active filter (a folder, marks, a minimum score, a camera, a file type, a Contains search, hidden photos), and "N of M" photos shown. Click a chip's **x** to remove that filter, or **Clear** to remove them all. On the right it holds the view's own controls: Size and Sort in the grid, Mix, Flip, Show differences and Switch photo in the comparison views.
 
 ## The Contains search
 
@@ -114,8 +141,8 @@ From the command line: `cull list <folder> --about "cow"`.
 
 ## Quick edits
 
-The right panel's **Details** tab has a **Quick edits** section. See [chapter 4](04-quick-edits.md).
+The inspector's **Quick edits** section (right panel) holds them. See [chapter 4](04-quick-edits.md).
 
 ## Automations
 
-If a plugin adds automations (named commands over the selection), they appear under **Automations** in the left panel and in the keyboard settings, where you can give them a key. See [chapter 11](11-extending.md).
+If a plugin adds automations (named commands over the selection), they appear under **Automations** in the Library and in the keyboard settings, where you can give them a key. See [chapter 11](11-extending.md).

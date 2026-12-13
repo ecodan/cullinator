@@ -2,7 +2,7 @@
 
 Organize is the third step. After culling, it decides what happens to each group of photos: keepers go to their permanent folders, dumped photos go to the Trash, and everything else stays where it is. It always shows you a plan first and does nothing until you confirm.
 
-Open the folder you have culled first (Organize works on the folder open in Cull), then go to the **3 Organize** tab.
+Open the folder you have culled first (Organize works on the folder open in Cull), then go to **Organize** in the left rail (or press **Cmd+3**).
 
 ## Four lanes
 

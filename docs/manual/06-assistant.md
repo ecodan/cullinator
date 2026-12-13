@@ -8,7 +8,7 @@ You do not need it. Everything it does you can do by hand.
 
 ## Opening it
 
-Press **Cmd+J**, or click the **Assistant** tab in the right panel. It is available on every screen, and it knows which screen you are on, what is selected and which filters are on, so "these", "this one" and "the rest" work.
+Press **Cmd+J**, or click **Assistant** on the left rail. It is available on every screen, and it knows which screen you are on, what is selected and which filters are on, so "these", "this one" and "the rest" work.
 
 ## Setting it up
 

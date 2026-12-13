@@ -256,6 +256,13 @@ fn the_other_commands_help_and_refuse_in_words() {
     let folder: &str = dir.path().to_str().unwrap();
     let run = |args: &[&str]| cull_env(home.path(), &[], args);
     assert!(text(&run(&[])).contains("cull organize"), "no arguments prints the help");
+    // `--help` after a command prints the usage and does nothing else (`serve --help` once started a server).
+    for command in ["serve", "scan", "mark", "organize", "import"] {
+        for flag in ["--help", "-h"] {
+            let out = run(&[command, flag]);
+            assert!(out.status.success() && text(&out).contains("cull serve"), "{command} {flag}: {}", text(&out));
+        }
+    }
     for (args, want) in [
         (vec!["frobnicate"], "unknown command frobnicate"),
         (vec!["mark", folder], "at least one photo path"),

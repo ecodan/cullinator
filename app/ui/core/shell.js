@@ -1,18 +1,26 @@
-// The frame every module lives in: workflow bar, left panel, main area, right panel with
+// The frame every module lives in: rail, top bar, left panel, main area, right panel with
 // Details and Assistant tabs, and the status bar.
 import { h, clear } from './dom.js';
 import { t } from './i18n.js';
 import { listModules, getModule, onRegistryChanged } from './registry.js';
-import { registerAction, setContext } from './actions.js';
-import { state, on, saveSettings, openFolder } from './store.js';
+import { registerAction, setContext, keysFor, runAction } from './actions.js';
+import { icon } from './icons.js';
+import { formatCombo } from './ui.js';
+import { openMenu, isMenuOpen } from './popover.js';
+import { state, on, emit, saveSettings, openFolder } from './store.js';
 import { call, pickFolder } from './backend.js';
 import { mountAssistant } from '../modules/assistant/panel.js';
+import { flowOf, pinnedKey, pinnedDefault, libraryModeOf } from './flow.js';
 
 const el = (id) => document.getElementById(id);
 let activeId = null;
 let cleanup = null;
 let trayMounted = false;
-const host = { left: null, main: null, details: null, status: null };
+// The Library drawer (modules with leftPanel 'library'). `open` lasts for the session; whether it
+// is docked (pinned) is a saved setting per flow, read live from state.settings.
+const lib = { open: false, badge: 0 };
+let headSig = '';
+const host = { left: null, main: null, details: null, status: null, toolbar: null, toolbarEnd: null, scope: null };
 
 export function toast(message, kind = 'info') {
   const node = h('div', { class: `toast ${kind}`, role: kind === 'error' ? 'alert' : 'status' }, message);
@@ -20,24 +28,62 @@ export function toast(message, kind = 'info') {
   setTimeout(() => node.remove(), kind === 'error' ? 8000 : 3500);
 }
 
-function renderTopbar() {
-  const bar = clear(el('topbar'));
-  const nav = h('nav', { 'aria-label': t('shell.workflow') });
-  let spaced = false;
-  for (const m of listModules()) {
-    if (m.align === 'end' && !spaced) { nav.append(h('span', { class: 'spacer' })); spaced = true; }
-    nav.append(h('button', {
-      class: 'navbtn', 'aria-current': m.id === activeId ? 'page' : null, onclick: () => showModule(m.id),
-    }, t(m.title)));
+function railButton(m) {
+  const key = keysFor(`module.${m.id}`)[0];
+  return h('button', {
+    class: 'railbtn', type: 'button', 'aria-current': m.id === activeId ? 'page' : null, title: key ? `${t(m.label ?? m.title)} (${formatCombo(key)})` : t(m.label ?? m.title), onclick: () => showModule(m.id),
+  }, icon(m.icon, { size: 19 }), h('span', null, t(m.label ?? m.title)));
+}
+
+function renderRail() {
+  const rail = clear(el('rail'));
+  rail.setAttribute('aria-label', t('rail.label'));
+  const mods = listModules();
+  const active = getModule(activeId);
+  rail.append(...mods.filter((m) => m.align !== 'end').map(railButton), h('span', { class: 'sep' }));
+  if (active && active.leftPanel === 'library') {
+    const key = keysFor('library.toggle')[0];
+    rail.append(h('button', {
+      class: 'railbtn', type: 'button', 'data-library-toggle': '', 'aria-expanded': String(libraryMode() !== 'closed'),
+      title: key ? `${t('rail.library')} (${formatCombo(key)})` : t('rail.library'), onclick: () => runAction('library.toggle'),
+    }, icon('library', { size: 19 }), h('span', null, t('rail.library')),
+    h('span', { class: 'railbadge', hidden: lib.badge === 0 }, String(lib.badge))));
   }
-  const label = state.status.open ? state.status.root.split('/').filter(Boolean).slice(-2).join(' / ') : '';
-  bar.append(
-    h('div', { class: 'brand' }, t('app.name')),
-    nav,
-    h('div', { class: 'shoot', title: state.status.root || '' }, label),
-    h('button', { class: 'btn', onclick: chooseFolder }, t('shell.open_folder')),
-    h('button', { class: 'btn', 'data-tray-toggle': '', 'aria-pressed': String(trayOpen()), onclick: toggleTray, title: t('assistant.toggle_hint') }, t('assistant.title')),
+  rail.append(
+    h('span', { class: 'spacer' }),
+    h('button', {
+      class: 'railbtn', type: 'button', 'data-tray-toggle': '', 'aria-pressed': String(trayOpen()), title: t('assistant.toggle_hint'), onclick: toggleTray,
+    }, icon('sparkle', { size: 19 }), h('span', null, t('assistant.title'))),
+    ...mods.filter((m) => m.align === 'end').map(railButton),
   );
+}
+
+const lastSegments = (path, n) => path.split('/').filter(Boolean).slice(-n).join(' / ');
+
+let closeShoot = null;
+
+function renderShoot() {
+  const root = state.status.open ? state.status.root : '';
+  const shoot = clear(el('shoot'));
+  shoot.title = root ? `${root}\n${t('shell.switch_shoot')}` : t('shell.switch_shoot');
+  shoot.append(
+    icon('folder', { size: 16 }),
+    h('span', { class: 't' },
+      h('b', null, root ? root.split('/').filter(Boolean).pop() : t('shell.no_folder')),
+      root ? h('span', null, root) : null),
+    icon('chevron', { size: 14 }),
+  );
+  shoot.onclick = () => {
+    const recent = (state.settings.recent_folders || []).slice(0, 6).map((path) => ({ label: lastSegments(path, 2), title: path, run: () => openPath(path) }));
+    const open = keysFor('shoot.open')[0];
+    if (shoot.getAttribute('aria-expanded') === 'true' && closeShoot) { closeShoot(); closeShoot = null; return; }
+    closeShoot = openMenu(shoot, [...recent, { label: t('shell.open_folder'), hint: open ? formatCombo(open) : undefined, run: chooseFolder }], { label: t('shell.switch_shoot') });
+  };
+}
+
+function renderTopbar() {
+  renderRail();
+  renderShoot();
 }
 
 function renderRight() {
@@ -45,8 +91,7 @@ function renderRight() {
   const mod = getModule(activeId);
   right.classList.toggle('hidden', !mod || !mod.usesRightPanel);
   right.classList.toggle('closed', state.settings.right_panel_open === false);
-  right.append(h('div', { class: 'tabs' }, h('h2', { class: 'grow' }, t('shell.tab.details'))));
-  const panel = h('div', { class: 'tabpanel' });
+  const panel = h('div', { class: 'tabpanel insp' });
   right.append(panel);
   host.details = panel;
 }
@@ -76,12 +121,71 @@ export function toggleTray(force) {
   drawTray();
 }
 
+const libraryAvailable = () => { const m = getModule(activeId); return !!m && m.leftPanel === 'library'; };
+const pinnedNow = () => pinnedDefault(state.settings, flowOf(state.settings));
+
+export { libraryAvailable };
+export function libraryMode() {
+  return libraryAvailable() ? libraryModeOf({ open: lib.open, pinned: pinnedNow() }) : 'closed';
+}
+
+/** Open or close the drawer for this session, and/or pin it (saved for the current flow). */
+export function setLibrary({ open, pinned } = {}) {
+  if (typeof open === 'boolean') lib.open = open;
+  if (typeof pinned === 'boolean') saveSettings({ [pinnedKey(flowOf(state.settings))]: pinned }).catch((e) => emit('error', e.message));
+  else applyLibrary();
+}
+
+export function setLibraryBadge(n) {
+  lib.badge = Math.max(0, Math.floor(Number(n)) || 0);
+  const badge = document.querySelector('[data-library-toggle] .railbadge');
+  if (badge) { badge.textContent = String(lib.badge); badge.hidden = lib.badge === 0; }
+}
+
+function applyLibrary() {
+  const left = el('left');
+  if (!left) return;
+  const isLib = libraryAvailable();
+  const mode = libraryMode();
+  left.classList.toggle('library', isLib);
+  left.classList.toggle('floating', mode === 'floating');
+  left.classList.toggle('pinned', mode === 'pinned');
+  left.classList.toggle('closed', isLib && mode === 'closed');
+  const sig = `${isLib}|${mode}|${pinnedNow()}`;
+  const btn0 = document.querySelector('[data-library-toggle]');
+  if (btn0) btn0.setAttribute('aria-expanded', String(mode !== 'closed'));
+  // Rebuilding the header would drop keyboard focus from the pin button, so only do it on a change.
+  if (sig === headSig) return;
+  headSig = sig;
+  const head = el('left-head');
+  const hadPinFocus = head.contains(document.activeElement) && document.activeElement.hasAttribute('aria-pressed');
+  clear(head);
+  head.hidden = !isLib;
+  if (isLib) {
+    const pinned = pinnedNow();
+    head.append(...[
+      h('h2', null, t('library.title')),
+      h('button', {
+        class: 'iconbtn', type: 'button', 'aria-pressed': String(pinned), title: t(pinned ? 'library.unpin' : 'library.pin'),
+        'aria-label': t(pinned ? 'library.unpin' : 'library.pin'), onclick: () => setLibrary({ pinned: !pinned }),
+      }, icon('pin', { size: 15 })),
+      mode === 'floating' ? h('button', {
+        class: 'iconbtn', type: 'button', title: t('library.close'), 'aria-label': t('library.close'), onclick: () => setLibrary({ open: false }),
+      }, icon('x', { size: 15 })) : null,
+    ].filter(Boolean));
+    if (hadPinFocus) head.querySelector('[aria-pressed]').focus();
+  }
+}
+
 function remount() {
   if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
   const mod = getModule(activeId);
-  host.left = clear(el('left'));
+  host.left = clear(el('left-body'));
   host.main = clear(el('main'));
   host.status = clear(el('status'));
+  host.toolbar = clear(el('toolbar'));
+  host.toolbarEnd = clear(el('toolbar-end'));
+  host.scope = clear(el('scope'));
   if (!mod) return;
   try {
     cleanup = mod.mount(host) || null;
@@ -95,7 +199,9 @@ export function showModule(id) {
   if (!getModule(id)) return;
   activeId = id;
   setContext({ module: id });
+  lib.open = libraryAvailable() && pinnedNow();
   renderTopbar();
+  applyLibrary();
   renderRight();
   remount();
 }
@@ -206,8 +312,22 @@ export function initShell() {
     registerAction({ id: `module.${m.id}`, title: m.title, group: 'actions.group.workflow', keys: [`Meta+${i + 1}`], run: () => showModule(m.id) });
   });
   registerAction({ id: 'module.settings', title: 'module.settings', group: 'actions.group.workflow', keys: ['Meta+,'], run: () => showModule('settings') });
+  registerAction({
+    id: 'library.toggle', title: 'action.library.toggle', group: 'actions.group.general', keys: ['B'], scope: 'global',
+    when: libraryAvailable, run: () => setLibrary({ open: libraryMode() === 'closed' }),
+  });
+  // Mutually exclusive with menu.close (both are overlay actions on Escape): a menu open over the
+  // floating drawer gets the first Escape.
+  registerAction({
+    id: 'library.close', title: 'action.library.close', group: 'actions.group.general', keys: ['Escape'], layer: 'overlay', scope: 'global', exclusiveWith: ['menu.close'],
+    when: () => libraryMode() === 'floating' && !isMenuOpen(), run: () => setLibrary({ open: false }),
+  });
+  // A click on the photos dismisses a floating drawer.
+  window.addEventListener('pointerdown', (e) => {
+    if (libraryMode() === 'floating' && el('main').contains(e.target)) setLibrary({ open: false });
+  }, true);
   on('status', renderTopbar);
-  on('settings', () => el('right').classList.toggle('closed', state.settings.right_panel_open === false));
+  on('settings', () => { el('right').classList.toggle('closed', state.settings.right_panel_open === false); applyLibrary(); });
   on('error', (m) => toast(m, 'error'));
   on('warning', (list) => toast(list.join('\n'), 'error'));
   onRegistryChanged(renderTopbar);
