@@ -69,9 +69,21 @@ pub struct Settings {
     /// Whether the Library starts pinned in the Darkroom flow (floating by default; see
     /// `library_pinned_grid` for why this is separate).
     pub library_pinned_darkroom: bool,
+    /// Whether the first-run tour has been shown. A settings file that lacks the key predates
+    /// the tour, so its owner is not a new user and reads as "seen"; only a fresh install
+    /// (no file, so `Default`) starts at `false`.
+    #[serde(default = "seen_by_upgrade")]
+    pub tour_seen: bool,
+    /// Whether the one-time culling hint has been shown (same upgrade rule as `tour_seen`).
+    #[serde(default = "seen_by_upgrade")]
+    pub cull_hint_seen: bool,
     /// Settings this version does not know about are kept, not dropped.
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_json::Value>,
+}
+
+fn seen_by_upgrade() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -108,6 +120,8 @@ impl Default for Settings {
             cull_flow: "grid".into(),
             library_pinned_grid: true,
             library_pinned_darkroom: false,
+            tour_seen: false,
+            cull_hint_seen: false,
             extra: BTreeMap::new(),
         }
     }
@@ -171,5 +185,29 @@ mod tests {
         assert_eq!(back, s);
         assert!(!back.extra.contains_key("cull_flow"));
         assert!(!back.extra.contains_key("library_pinned_darkroom"));
+    }
+
+    #[test]
+    fn fresh_install_has_not_seen_the_tour() {
+        let s: Settings = Settings::default();
+        assert!(!s.tour_seen);
+        assert!(!s.cull_hint_seen);
+    }
+
+    #[test]
+    fn an_older_settings_file_counts_as_seen() {
+        let s: Settings = serde_json::from_str::<Settings>(r#"{"theme":"dark"}"#).unwrap();
+        assert!(s.tour_seen);
+        assert!(s.cull_hint_seen);
+    }
+
+    #[test]
+    fn seen_flags_round_trip() {
+        let mut s: Settings = Settings::default();
+        s.tour_seen = true;
+        let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(back.tour_seen);
+        assert!(!back.cull_hint_seen);
+        assert!(!back.extra.contains_key("tour_seen"));
     }
 }
