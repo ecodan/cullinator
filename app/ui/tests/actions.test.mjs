@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { registerAction, setContext, actionFor, findConflicts, onActionsChanged, setOverrides } from '../core/actions.js';
+import { registerAction, setContext, actionFor, findConflicts, onActionsChanged, setOverrides, setModal } from '../core/actions.js';
 
 // actions.js keeps module-level state and has no unregister, so every test that adds a
 // competing action uses its own key; only the first three share Escape on purpose.
@@ -74,4 +74,15 @@ test('Enter and Space on a focused button are left to the button unless an overl
   assert.equal(leavesKeyToControl('Enter', button, { layer: 'overlay' }), false);
   assert.equal(leavesKeyToControl('Enter', body, { layer: 'module' }), false);
   assert.equal(leavesKeyToControl('KeyG', button, { layer: 'module' }), false);
+});
+
+test('setModal hides every action but overlays until it is removed', () => {
+  registerAction({ id: 't.modal.plain', scope: 'global', keys: ['F10'], run() {} });
+  registerAction({ id: 't.modal.overlay', scope: 'global', keys: ['F11'], layer: 'overlay', run() {} });
+  assert.equal(actionFor('F10').id, 't.modal.plain');
+  const off = setModal(() => true);
+  assert.equal(actionFor('F10'), undefined);
+  assert.equal(actionFor('F11').id, 't.modal.overlay');
+  off();
+  assert.equal(actionFor('F10').id, 't.modal.plain');
 });
