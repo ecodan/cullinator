@@ -8,17 +8,25 @@
 </head>
 <body>
 <div id="app">
-  <header id="topbar"></header>
-  <div id="body">
-    <aside id="left" aria-label="Left panel"></aside>
-    <div class="grip" data-pane="left" data-side="after" role="separator" aria-orientation="vertical"></div>
-    <main id="main"></main>
-    <div class="grip" data-pane="right" data-side="before" role="separator" aria-orientation="vertical"></div>
-    <aside id="right" aria-label="Right panel"></aside>
-    <div class="grip" data-pane="tray" data-side="before" role="separator" aria-orientation="vertical"></div>
-    <aside id="tray" class="closed" aria-label="Assistant"></aside>
+  <nav id="rail"></nav>
+  <div id="frame">
+    <header id="topbar">
+      <button class="shoot" id="shoot" type="button" aria-haspopup="menu"></button>
+      <div id="toolbar"></div>
+      <div id="toolbar-end"></div>
+    </header>
+    <div id="scope"></div>
+    <div id="body">
+      <aside id="left" aria-label="Left panel"><div id="left-head" hidden></div><div id="left-body"></div></aside>
+      <div class="grip" data-pane="left" data-side="after" role="separator" aria-orientation="vertical"></div>
+      <main id="main"></main>
+      <div class="grip" data-pane="right" data-side="before" role="separator" aria-orientation="vertical"></div>
+      <aside id="right" aria-label="Right panel"></aside>
+      <div class="grip" data-pane="tray" data-side="before" role="separator" aria-orientation="vertical"></div>
+      <aside id="tray" class="closed" aria-label="Assistant"></aside>
+    </div>
+    <footer id="status"></footer>
   </div>
-  <footer id="status"></footer>
 </div>
 <div id="toasts" aria-live="polite"></div>
 <script type="module" src="main.js"></script>

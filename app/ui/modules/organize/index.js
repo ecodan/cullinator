@@ -348,5 +348,5 @@ function mount(host) {
 
 export function registerOrganize() {
   on('organize_event', onOrganizeEvent);
-  registerModule({ id: 'organize', title: 'module.organize', order: 30, mount });
+  registerModule({ id: 'organize', title: 'module.organize', label: 'rail.organize', icon: 'organize', order: 30, mount });
 }

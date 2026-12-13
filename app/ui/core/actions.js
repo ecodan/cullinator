@@ -8,6 +8,11 @@ const listeners = new Set();
 /**
  * registerAction({ id, title, group, keys: ['K'], scope: 'global' | <module id>, views?, when?, run })
  * `views` limits an action to some views of its module (e.g. ['grid']).
+ * `layer: 'overlay'` marks something floating above the screen (a drawer, a menu): while its
+ * `when()` passes it beats module and global actions on the same key (e.g. Escape), and sharing
+ * a key with a non-overlay action is not reported as a conflict.
+ * `exclusiveWith: [ids]` declares that this action can never be active at the same time as those,
+ * so a shared key is not a conflict; the actions' when() must guarantee it.
  * `title` and `group` are message keys or plain text (plugins may pass plain text).
  */
 export function registerAction(action) {
@@ -17,7 +22,7 @@ export function registerAction(action) {
 
 export function listActions() { return [...actions.values()]; }
 export function getAction(id) { return actions.get(id); }
-export function onActionsChanged(fn) { listeners.add(fn); }
+export function onActionsChanged(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
 export function setOverrides(map) { overrides = map || {}; listeners.forEach((fn) => fn()); }
 export function getOverrides() { return overrides; }
@@ -53,11 +58,16 @@ function inScope(a) {
   return a.scope === 'global' || a.scope === context.module;
 }
 
-/** Actions that would respond to this combo right now, most specific scope first. */
+/** Actions that would respond to this combo right now: overlays, then module scope, then global. */
 function candidates(combo) {
   return listActions()
     .filter((a) => inScope(a) && keysFor(a.id).includes(combo) && (!a.views || a.views.includes(context.view)) && (!a.when || a.when()))
-    .sort((a, b) => (a.scope === 'global') - (b.scope === 'global'));
+    .sort((a, b) => (b.layer === 'overlay') - (a.layer === 'overlay') || (a.scope === 'global') - (b.scope === 'global'));
+}
+
+/** The action that would run for this combo right now, if any. */
+export function actionFor(combo) {
+  return candidates(combo)[0];
 }
 
 export function runAction(id, args) {
@@ -92,7 +102,7 @@ export function installKeyHandler() {
     }
     if (document.querySelector('dialog[open]')) return;
     if (isTyping(e.target) && combo !== 'Escape') return;
-    const hit = candidates(combo)[0];
+    const hit = actionFor(combo);
     if (!hit) return;
     e.preventDefault();
     hit.run();
@@ -114,10 +124,11 @@ export function findConflicts() {
   }
   const scopesOverlap = (a, b) => a.scope === b.scope || a.scope === 'global' || b.scope === 'global';
   const viewsOverlap = (a, b) => !a.views || !b.views || a.views.some((v) => b.views.includes(v));
+  const exclusive = (a, b) => (a.exclusiveWith || []).includes(b.id) || (b.exclusiveWith || []).includes(a.id);
   const out = new Map();
   for (const list of byCombo.values()) {
     for (const a of list) {
-      const clash = list.filter((b) => b !== a && scopesOverlap(a, b) && viewsOverlap(a, b));
+      const clash = list.filter((b) => b !== a && (a.layer === 'overlay') === (b.layer === 'overlay') && !exclusive(a, b) && scopesOverlap(a, b) && viewsOverlap(a, b));
       if (clash.length) out.set(a.id, clash.map((b) => b.id));
     }
   }

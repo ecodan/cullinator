@@ -8,7 +8,7 @@ The build is unsigned. Use **System Settings → Privacy & Security → Open Any
 ## Photos
 
 **A photo shows "Cannot read this file".**
-The file could not be opened or its preview could not be read. The Details panel shows the reason. It may be damaged, or be from a camera whose raw format Cullinator cannot read yet. Try opening it in another program; if that works, please report the camera model.
+The file could not be opened or its preview could not be read. The inspector (the right panel) shows the reason under the photo's name. It may be damaged, or be from a camera whose raw format Cullinator cannot read yet. Try opening it in another program; if that works, please report the camera model.
 
 **A photo shows "Still copying…".**
 The file is empty or incomplete, usually because it is being copied into the folder. It appears when the copy finishes. The status bar shows how many are still copying. If a copy was interrupted, **Refresh folder** (Cmd+R) after it is complete.
@@ -99,7 +99,7 @@ Across disks each file is copied, read back, and compared before the original is
 ## Assistant
 
 **"The Assistant could not answer".**
-Check the key and model (Assistant tab, **Add a model...**), your network, and your provider account's limits or credit. With Ollama, make sure Ollama is running and the model name is exactly as Ollama lists it.
+Check the key and model (Assistant panel, **Add a model...**), your network, and your provider account's limits or credit. With Ollama, make sure Ollama is running and the model name is exactly as Ollama lists it.
 
 **Nothing changed after the Assistant said "I'll do it".**
 Marks, scores and moves need you to press **Apply**.

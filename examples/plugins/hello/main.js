@@ -7,7 +7,7 @@
 //   call (core requests), setMark, setScore, setFilter, refresh, state, on, toast, h, t
 export function activate(api) {
   // An automation: a named command over the selection or the whole shoot. It shows up in the
-  // Cull left panel and in Settings > Keyboard, where it can be given a key.
+  // Cull Library and in Settings > Keyboard, where it can be given a key.
   api.registerAutomation({
     id: 'keep-top-scores',
     title: 'Keep everything scored 4 or 5',
@@ -19,10 +19,11 @@ export function activate(api) {
     },
   });
 
-  // A module: a top-level step in the workflow bar.
+  // A module: a stage in the left rail.
   api.registerModule({
     id: 'hello-stats',
     title: 'Stats',
+    icon: 'info', // optional: a built-in icon for the rail button
     order: 40,
     mount(host) {
       const byCamera = new Map();

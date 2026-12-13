@@ -12,7 +12,7 @@ Import copies photos and video from a memory card (or any folder) into a folder 
 
 ## The steps
 
-1. Open the **1 Import** tab.
+1. Open **Import** in the left rail (or press **Cmd+1**).
 2. **Sources** (left): mounted cards (any volume that has a `DCIM` folder) are listed with their free space. Click one, or click **Choose a folder...** to use any folder, for example a staging folder of exported phone photos. **Refresh** looks for cards again.
 3. Cullinator reads the source and reports what it found, for example "1,204 photos and videos, 6 other files, 31 GB in all". It also tells you how many files have no capture time (those are named from the file's date).
 4. **Destination**: **Copy to** is the folder the photos go into (it is remembered for next time). **Also copy to (optional backup)** makes a second copy in the same run. A failure on the second copy is reported separately and does not undo the first.

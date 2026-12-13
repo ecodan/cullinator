@@ -5,6 +5,7 @@ import { registerModule } from '../../core/registry.js';
 import { listActions, keysFor, getOverrides, setOverrides, findConflicts, captureNextKey, getAction } from '../../core/actions.js';
 import { state, saveSettings } from '../../core/store.js';
 import { call } from '../../core/backend.js';
+import { flowOf, pinnedKey, pinnedDefault } from '../../core/flow.js';
 
 function mount(host) {
   const page = h('div', { class: 'page' });
@@ -64,7 +65,7 @@ function mount(host) {
           h('td', { class: 'conflict' }, clash ? t('settings.keys.conflict', { other: clash.map((id) => t(getAction(id).title)).join(', ') }) : '')));
       }
     }
-    return h('div', { class: 'card' },
+    return h('div', { class: 'section group', id: 'settings-keyboard' },
       h('div', { class: 'row wrap' },
         h('h2', { style: { flex: '1' } }, t('settings.keys.title')),
         h('input', { type: 'search', placeholder: t('settings.keys.search'), 'aria-label': t('settings.keys.search'), value: search, oninput: (e) => { search = e.target.value; const pos = e.target.selectionStart; draw(); const again = page.querySelector('input[type=search]'); again.focus(); again.setSelectionRange(pos, pos); } }),
@@ -81,7 +82,7 @@ function mount(host) {
       h('input', { type: 'radio', name: 'theme', checked: s.theme === value, onchange: () => saveSettings({ theme: value }) }), t(`settings.theme.${value}`));
     const select = (label, value, options, onchange) => h('label', { class: 'field' }, label,
       h('select', { onchange: (e) => onchange(e.target.value) }, options.map(([v, text]) => h('option', { value: v, selected: value === v }, text))));
-    return h('div', { class: 'card' },
+    return h('div', { class: 'section group' },
       h('h2', {}, t('settings.appearance.title')),
       h('div', { class: 'row wrap', role: 'radiogroup', 'aria-label': t('settings.theme') }, h('span', { class: 'muted' }, t('settings.theme')), radio('dark'), radio('light'), radio('system')),
       select(t('settings.photo_bg'), s.photo_background, ['neutral', 'black', 'white', 'theme'].map((v) => [v, t(`settings.photo_bg.${v}`)]), (v) => saveSettings({ photo_background: v })),
@@ -91,12 +92,29 @@ function mount(host) {
       select(t('settings.dates'), s.date_format, [['system', t('settings.dates.system')], ['iso', t('settings.dates.iso')]], (v) => saveSettings({ date_format: v })));
   }
 
+  function cullingCard() {
+    const s = state.settings;
+    const flow = flowOf(s);
+    const pin = (f) => h('label', { class: 'check' },
+      h('input', { type: 'checkbox', checked: pinnedDefault(s, f), onchange: (e) => saveSettings({ [pinnedKey(f)]: e.target.checked }) }),
+      t(`settings.library_pinned.${f}`));
+    return h('div', { class: 'section group', id: 'settings-culling' },
+      h('h2', {}, t('settings.culling')),
+      h('label', { class: 'field' }, t('settings.cull_flow'),
+        h('select', { onchange: (e) => saveSettings({ cull_flow: e.target.value }) },
+          ['grid', 'darkroom'].map((f) => h('option', { value: f, selected: flow === f }, t(`settings.cull_flow.${f}`))))),
+      h('p', { class: 'muted' }, t('settings.cull_flow.note')),
+      h('div', { class: 'field', role: 'group', 'aria-label': t('settings.library_pinned') },
+        t('settings.library_pinned'), pin('grid'), pin('darkroom')),
+      h('p', { class: 'muted' }, t('settings.library_pinned.note')));
+  }
+
   function filesCard() {
     const s = state.settings;
     const usage = h('span', { class: 'muted' }, t('settings.cache.measuring'));
     call('cache_info').then((r) => { usage.textContent = t('settings.cache.using', { size: formatBytes(r.bytes) }); }).catch(() => { usage.textContent = ''; });
     const toggle = (key, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!s[key], onchange: (e) => saveSettings({ [key]: e.target.checked }) }), label);
-    return h('div', { class: 'card' },
+    return h('div', { class: 'section group' },
       h('h2', {}, t('settings.files.title')),
       toggle('write_sidecars', t('settings.sidecars')),
       h('div', { class: 'notice' }, t('settings.sidecars.note')),
@@ -111,7 +129,7 @@ function mount(host) {
   }
 
   function assistantCard() {
-    const list = h('div', { class: 'section' }, h('span', { class: 'muted' }, t('settings.cache.measuring')));
+    const list = h('div', { class: 'section sub' }, h('span', { class: 'muted' }, t('settings.cache.measuring')));
     const drawList = (memory) => {
       clear(list);
       if (!memory.length) list.append(h('p', { class: 'muted' }, t('settings.assistant.none')));
@@ -122,14 +140,14 @@ function mount(host) {
     };
     const load = () => call('assistant_memory', { action: 'list' }).then((r) => drawList(r.memory)).catch(() => drawList([]));
     load();
-    return h('div', { class: 'card' },
+    return h('div', { class: 'section group' },
       h('h2', {}, t('settings.assistant.title')),
       h('p', { class: 'muted' }, t('settings.assistant.note')),
       h('h3', {}, t('settings.assistant.memory')), list);
   }
 
   function pluginsCard() {
-    const list = h('div', { class: 'section' }, h('span', { class: 'muted' }, t('settings.cache.measuring')));
+    const list = h('div', { class: 'section sub' }, h('span', { class: 'muted' }, t('settings.cache.measuring')));
     call('list_plugins').then(({ plugins, folder }) => {
       clear(list);
       if (!plugins.length) list.append(h('p', { class: 'muted' }, t('settings.plugins.none')));
@@ -147,7 +165,7 @@ function mount(host) {
       }
       list.append(h('p', { class: 'muted', style: { overflowWrap: 'anywhere' } }, t('settings.plugins.folder', { path: folder })));
     }).catch((e) => { clear(list).append(h('p', { class: 'conflict' }, e.message)); });
-    return h('div', { class: 'card' },
+    return h('div', { class: 'section group' },
       h('h2', {}, t('settings.plugins.title')),
       h('div', { class: 'notice' }, t('settings.plugins.warning')),
       list,
@@ -157,13 +175,12 @@ function mount(host) {
   function draw() {
     clear(page).append(
       h('h1', {}, t('module.settings')),
-      keyboardCard(),
-      h('div', { class: 'cards' }, appearanceCard(), filesCard(), assistantCard(), pluginsCard()));
+      appearanceCard(), cullingCard(), keyboardCard(), filesCard(), assistantCard(), pluginsCard());
   }
   draw();
   return () => captureNextKey(null);
 }
 
 export function registerSettings() {
-  registerModule({ id: 'settings', title: 'module.settings', order: 100, align: 'end', mount });
+  registerModule({ id: 'settings', title: 'module.settings', icon: 'gear', order: 100, align: 'end', mount });
 }

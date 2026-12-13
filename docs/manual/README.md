@@ -20,9 +20,9 @@ This manual is for photographers. You do not need to know how to program. A few 
 
 ## The workflow in one minute
 
-The three tabs along the top follow a shoot from card to archive:
+The three stages on the left rail follow a shoot from card to archive:
 
-| Tab | What you do there |
+| Stage | What you do there |
 |---|---|
 | **1 Import** | Copy photos from a card or folder into a working folder, renamed by a pattern. Every copy is read back and checked. |
 | **2 Cull** | Look at the photos, mark each one Keep, Dump or Skip, give scores of 1 to 5, and make quick fixes. |

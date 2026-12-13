@@ -32,21 +32,27 @@ A card is only ever a source for **Import**. Cull your photos after importing th
 ## The screen
 
 ```
-+----------------------------------------------------------------+
-| 1 Import | 2 Cull | 3 Organize                        Settings   |  tabs
-+----------+-------------------------------------+---------------+
-| Left     |                                     | Right panel   |
-| panel    |        Main area                    | Details tab   |
-|          |   (grid, single, compare ...)       | Assistant tab |
-+----------+-------------------------------------+---------------+
-| Status bar: counts, thumbnail progress, key hints              |
++------+---------------------------------------------------------+
+| Rail | Top bar: [shoot]    [Grid|Single|Compare|Super]  [Flow] |
+|      +-------------------------------------+-------------------+
+| 1    | Scope bar: filters in force, N of M | Inspector         |
+| 2    +-------------------------------------+ (marks, stars,    |
+| 3    |                                     |  Info, Quick      |
+|      |   Main area                         |  edits)           |
+| AI   |   (grid, single, compare ...)       |                   |
+| Set. |   Library drawer opens at the left  |                   |
++------+-------------------------------------+-------------------+
+| Status bar: counts, thumbnails, key hints, Shortcuts           |
 +----------------------------------------------------------------+
 ```
 
-- **Tabs** along the top: **1 Import**, **2 Cull**, **3 Organize**, and **Settings** at the right end. Switch with **Cmd+1**, **Cmd+2**, **Cmd+3** and **Cmd+,**.
-- **Left panel** (Cull): the folder tree and the filters. In Import it lists the sources.
-- **Right panel**: the **Details** tab (marks, scores, photo information, quick edits) and the **Assistant** tab. Press **P** to hide or show it, **Cmd+J** to show or hide the Assistant. Drag the divider to resize it.
-- **Status bar**: how many photos are Keep, Dump, Skip and Unmarked, progress of thumbnail preparation, how many files are still being copied, and a hint line for the keys that work in the current view.
+- **Rail** (far left): the three stages, **Import**, **Cull** and **Organize** (**Cmd+1**, **Cmd+2**, **Cmd+3**), then **Library** (in Cull only; **B**), **Assistant** (**Cmd+J**) and **Settings** (**Cmd+,**). Hover a button to see its key, where it has one.
+- **Top bar**: the **shoot switcher** at the left (the open folder; click it for recent folders and **Open folder…**), and in Cull the **view switch** (Grid, Single, Compare, Superimpose) and the **flow menu** (Grid flow or Darkroom flow; see [chapter 3](03-culling.md)).
+- **Scope bar** (Cull): the filters in force and how many photos are shown, with the view's own controls at the right.
+- **Library** (Cull): the folder list and filters. It floats over the photos or is pinned beside them. Press **B**.
+- **Inspector** (Cull, right): the selected photo's name and camera details, the **Keep**, **Dump** and **Skip** buttons, five stars, and the **Info** and **Quick edits** sections. Press **P** to hide or show it.
+- **Assistant**: a panel at the far right, available on every screen. Press **Cmd+J** to show or hide it.
+- **Status bar**: how many photos are Keep, Dump, Skip and Unmarked, progress of thumbnail preparation, how many files are still being copied, a few key hints for the current view, and a **Shortcuts** link that opens the keyboard settings.
 
 ## Where Cullinator keeps its data
 
@@ -55,7 +61,7 @@ Your photos are never used to store anything. Cullinator's own files live in the
 | What | Where |
 |---|---|
 | Marks, scores, hidden flags, quick edits, the "Last import" list, Organize undo history, recognition results for one folder | `<your folder>/.cullinator/state.sqlite` |
-| The same, when the folder is read-only or on a network volume | Under `~/Library/Application Support/cullinator`, keyed by the folder. The Files and safety card in Settings shows the exact path for the open folder. |
+| The same, when the folder is read-only or on a network volume | Under `~/Library/Application Support/cullinator`, keyed by the folder. The Files and safety group in Settings shows the exact path for the open folder. |
 | Settings (theme, key bindings, import patterns and templates, saved Organize setups, and so on) | `~/Library/Application Support/cullinator/settings.json` (a readable text file you can back up or copy to another Mac) |
 | Assistant configuration (provider, model, key) | `~/Library/Application Support/cullinator/agents.json` (owner-only permissions) |
 | What the Assistant remembers | `~/Library/Application Support/cullinator/assistant/memory.json` |
@@ -78,14 +84,15 @@ Start the program from Terminal so it sees the variable (`/Applications/Cullinat
 
 ## Settings
 
-Open **Settings** (the tab at the right end, or **Cmd+,**).
+Open **Settings** (the gear at the bottom of the rail, or **Cmd+,**).
 
-| Card | What it holds |
+| Group | What it holds |
 |---|---|
-| **Keyboard** | Search every action, click a key to change it, **Add…** more keys, **Clear**, **Reset**, **Reset all**. See [chapter 8](08-keyboard-shortcuts.md). |
 | **Appearance and language** | **Theme** (Dark, Light, Match the system), **Background behind photos** (Neutral grey is recommended for judging colour; Black; White; Follow the theme), **Text size**, **Language** (English only for now), **Dates and times** (Match the system, or ISO such as 2025-09-04 06:54:01). |
+| **Culling** | **Cull opens in** (Grid flow or Darkroom flow: how a shoot opens when you open it or start the app, and where **Esc** goes) and **Keep the Library pinned**, a tick box for each flow. See [chapter 3](03-culling.md). |
+| **Keyboard** | Search every action, click a key to change it, **Add…** more keys, **Clear**, **Reset**, **Reset all**. See [chapter 8](08-keyboard-shortcuts.md). |
 | **Files and safety** | **Write star ratings to .xmp sidecar files** (on by default), **Treat a raw and its JPEG or HEIF as one photo** (applies the next time a folder is opened or refreshed), **Thumbnail cache limit** (0.5, 1, 2, 5 or 10 GB), a **Clear thumbnails** button with current usage, and where this folder's marks are saved. |
-| **Assistant** | Everything the Assistant has been told to remember, each with a **Forget** button. Provider and key are set from the Assistant tab. |
+| **Assistant** | Everything the Assistant has been told to remember, each with a **Forget** button. Provider and key are set in the Assistant panel. |
 | **Plugins** | Tick to enable a plugin, then **Reload to apply plugin changes**. Plugins can read and mark everything in the open folder, so enable only ones you trust. |
 
 Import and Organize keep their own choices (last destination, pattern, saved templates, copyright text, saved setups) in the same settings file.

@@ -351,5 +351,5 @@ function mount(host) {
 
 export function registerImport() {
   on('import_event', onImportEvent);
-  registerModule({ id: 'import', title: 'module.import', order: 10, mount });
+  registerModule({ id: 'import', title: 'module.import', label: 'rail.import', icon: 'import', order: 10, mount });
 }

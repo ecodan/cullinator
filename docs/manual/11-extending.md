@@ -8,9 +8,9 @@ Plugins are small JavaScript files that add things to the app. This chapter is o
 
 | Kind | What it is |
 |---|---|
-| **Automation** | A named command over the selection or the whole folder (for example "Keep everything scored 4 or 5"). It appears in the left panel of Cull, and in **Settings → Keyboard**, where you can give it a key. |
-| **Module** | A new tab in the workflow bar next to Import, Cull and Organize. |
-| **Editor** | A section in the **Quick edits** area of the Details panel. |
+| **Automation** | A named command over the selection or the whole folder (for example "Keep everything scored 4 or 5"). It appears in the Library of Cull, and in **Settings → Keyboard**, where you can give it a key. |
+| **Module** | A new stage on the left rail next to Import, Cull and Organize. |
+| **Editor** | A section in the inspector's **Quick edits** area (the right panel in Cull). |
 | **Action** | A named command that can be bound to a key. |
 
 The built-in screens use the same registration calls that plugins do.
@@ -54,5 +54,31 @@ export function activate(api) {
 ```
 
 The `api` object offers `registerModule`, `registerAction`, `registerEditor`, `registerAutomation`, `call` (core requests), `setMark`, `setScore`, `setFilter`, `refresh`, `state`, `on`, `toast`, `h` (build page elements) and `t` (translate text). The sample file shows a module as well.
+
+### Module options
+
+`registerModule` takes `id`, `title`, `order` and `mount(host)`, plus these optional settings:
+
+| Option | What it does |
+|---|---|
+| `icon` | The name of a built-in icon for the rail button. The default is `'more'` (three dots); an unknown name draws an empty icon. The names are: `grid`, `single`, `compare`, `super`, `search`, `chevron`, `chevron-r`, `chevron-l`, `folder`, `sparkle`, `gear`, `check`, `x`, `flag`, `star`, `image`, `arrow-r`, `plus`, `keyboard`, `eye`, `sidebar`, `rotate`, `crop`, `info`, `import`, `organize`, `lens`, `more`, `undo`, `zoom`, `zoom-out`, `filter`, `pin`, `library`, `skip`, `play`, `fit` and `film`. |
+| `label` | The rail button's text, when it should differ from `title`. Defaults to `title`. |
+| `leftPanel` | `'sidebar'` (the default) gives the module an ordinary left panel; `'library'` makes that panel the Library drawer, which floats or pins and is toggled with **B**. |
+| `usesRightPanel` | `true` shows the inspector panel beside the module. Default `false`. |
+| `align` | `'end'` puts the button at the bottom of the rail, with Settings. |
+
+### Overlay actions
+
+`registerAction` takes `id`, `title`, `keys` and `run`, and optionally `when()` and `views`. Two more options are for things that float above the screen, such as a drawer or a menu:
+
+- `layer: 'overlay'`: while the action's `when()` passes, it wins over module and global actions on the same key (typically **Esc**), and sharing a key with an ordinary action is not reported as a conflict in **Settings → Keyboard**.
+- `exclusiveWith: ['other.action.id']`: names actions that can never be active at the same time as this one, so a shared key is not a conflict. Your `when()` functions must make that true.
+
+```js
+api.registerAction({
+  id: 'hello.close-panel', title: 'Close the hello panel', keys: ['Escape'],
+  layer: 'overlay', when: () => panelIsOpen, run: () => closePanel(),
+});
+```
 
 Plugins cannot use the Assistant, API keys or file-moving requests.

@@ -4,6 +4,7 @@ import { loadLocale, setDateStyle, t } from './core/i18n.js';
 import { applyAppearance } from './core/theme.js';
 import { installKeyHandler, setOverrides, registerAction } from './core/actions.js';
 import { registerModule, registerEditor, registerAutomation, listModules } from './core/registry.js';
+import { flowOf, openingView } from './core/flow.js';
 import { state, on, loadSettings, refreshStatus, refreshItems, handleCoreEvent, applyMark, setFilter } from './core/store.js';
 import { initShell, showModule, toast } from './core/shell.js';
 import { h } from './core/dom.js';
@@ -79,7 +80,10 @@ async function start() {
   await loadPlugins();
   onEvent(handleCoreEvent);
   await refreshStatus();
-  if (state.status.open) await refreshItems();
+  if (state.status.open) {
+    await refreshItems();
+    state.view = openingView(flowOf(state.settings), state.order.length > 0);
+  }
   showModule('cull');
   log(`ready: ${state.items.size} photos, modules: ${listModules().map((m) => m.id).join(', ')}`);
 }
