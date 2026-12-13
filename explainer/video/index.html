@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Cullinator overview</title>
+  <style>html, body { margin: 0; background: #16181c; }</style>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+</head>
+<body>
+  <div id="main" data-composition-id="main" data-start="0" data-duration="91.667" data-width="1280" data-height="720">
+    <div id="el-title" data-composition-id="scene-title" data-composition-src="compositions/scene-title.html" data-start="0.000" data-duration="11.176" data-track-index="1" style="z-index: 1"></div>
+    <div id="el-import" data-composition-id="scene-import" data-composition-src="compositions/scene-import.html" data-start="10.776" data-duration="14.100" data-track-index="2" style="z-index: 2"></div>
+    <div id="el-grid" data-composition-id="scene-grid" data-composition-src="compositions/scene-grid.html" data-start="24.475" data-duration="8.252" data-track-index="1" style="z-index: 3"></div>
+    <div id="el-marks" data-composition-id="scene-marks" data-composition-src="compositions/scene-marks.html" data-start="32.327" data-duration="9.427" data-track-index="2" style="z-index: 4"></div>
+    <div id="el-compare" data-composition-id="scene-compare" data-composition-src="compositions/scene-compare.html" data-start="41.354" data-duration="7.870" data-track-index="1" style="z-index: 5"></div>
+    <div id="el-superimpose" data-composition-id="scene-superimpose" data-composition-src="compositions/scene-superimpose.html" data-start="48.824" data-duration="7.550" data-track-index="2" style="z-index: 6"></div>
+    <div id="el-edits" data-composition-id="scene-edits" data-composition-src="compositions/scene-edits.html" data-start="55.974" data-duration="9.810" data-track-index="1" style="z-index: 7"></div>
+    <div id="el-assistant" data-composition-id="scene-assistant" data-composition-src="compositions/scene-assistant.html" data-start="65.384" data-duration="8.849" data-track-index="2" style="z-index: 8"></div>
+    <div id="el-organize" data-composition-id="scene-organize" data-composition-src="compositions/scene-organize.html" data-start="73.834" data-duration="10.601" data-track-index="1" style="z-index: 9"></div>
+    <div id="el-closing" data-composition-id="scene-closing" data-composition-src="compositions/scene-closing.html" data-start="84.034" data-duration="7.633" data-track-index="2" style="z-index: 10"></div>
+  </div>
+  <script>
+    window.__timelines = window.__timelines || {};
+    window.__timelines["main"] = gsap.timeline({ paused: true });
+  </script>
+</body>
+</html>

@@ -58,6 +58,12 @@ class DirectorBeats(unittest.TestCase):
         for a, b in zip(scenes, scenes[1:]):
             self.assertLess(abs(b["start"] - a["end"]), 0.2, f"{a['id']} -> {b['id']}")
 
+    def test_beats_clock_matches_the_video_clock(self) -> None:
+        """The last scene must end inside the footage: a clock that starts before the video makes every beat late."""
+        probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(OUT / "recording.webm")],
+                               capture_output=True, text=True, check=True)
+        self.assertLessEqual(self.beats["scenes"][-1]["end"], float(probe.stdout) + 0.1)
+
     def test_no_personal_strings_in_beats(self) -> None:
         text: str = json.dumps(self.beats)
         self.assertNotIn("/Users/", text)

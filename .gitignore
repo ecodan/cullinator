@@ -6,3 +6,5 @@ node_modules/
 .specs/
 __pycache__/
 explainer/out/
+explainer/video/media/
+explainer/video/.hyperframes/

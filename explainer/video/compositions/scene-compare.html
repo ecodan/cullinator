@@ -1,0 +1,67 @@
+<template id="scene-compare-template">
+  <div data-composition-id="scene-compare" data-width="1280" data-height="720">
+    <div class="stage" id="s-compare-stage">
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i></div>
+        <video id="s-compare-video" data-start="0" data-duration="7.870" data-track-index="0" data-media-start="43.133"
+               src="../media/recording.mp4" muted playsinline></video>
+      </div>
+      <div class="chip" id="s-compare-chip">2 · Cull: compare</div>
+      <div class="keys"><div class="keycap" id="s-compare-k0"><span class="kc-key">C</span><span class="kc-text">compare</span></div><div class="keycap" id="s-compare-k1"><span class="kc-key">=</span><span class="kc-text">zoom in</span></div><div class="keycap" id="s-compare-k2"><span class="kc-key">F</span><span class="kc-text">other photo</span></div><div class="keycap" id="s-compare-k3"><span class="kc-key">⇧↩</span><span class="kc-text">keep the winner</span></div><div class="keycap" id="s-compare-k4"><span class="kc-key">G</span><span class="kc-text">grid</span></div></div>
+      
+      <div class="captions"><div class="cg" id="s-compare-c0">Not sure which is sharper?</div><div class="cg" id="s-compare-c1">Press C to compare two side</div><div class="cg" id="s-compare-c2">by side, zoom in on both</div><div class="cg" id="s-compare-c3">together, and keep the winner with</div><div class="cg" id="s-compare-c4">one key.</div></div>
+      <audio id="s-compare-audio" data-start="0" data-duration="7.467" data-track-index="2" src="../media/audio/compare.wav" data-volume="1"></audio>
+    </div>
+    <style>
+      [data-composition-id="scene-compare"] { width: 1280px; height: 720px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+      [data-composition-id="scene-compare"] .stage { position: absolute; inset: 0; background: #16181c; overflow: hidden; }
+      [data-composition-id="scene-compare"] .window { position: absolute; left: 120px; top: 12px; width: 1040px; height: 609px;
+        background: #1a1c21; border: 1px solid #2c3037; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+      [data-composition-id="scene-compare"] .bar { height: 24px; display: flex; align-items: center; gap: 7px; padding-left: 12px; background: #1e2126; }
+      [data-composition-id="scene-compare"] .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2c3037; display: block; }
+      [data-composition-id="scene-compare"] video { display: block; width: 1040px; height: 585px; }
+      [data-composition-id="scene-compare"] .chip { position: absolute; left: 134px; top: 48px; padding: 6px 12px; border-radius: 8px;
+        background: #1e2126; color: #e6e8eb; font-size: 20px; font-weight: 600; border: 1px solid #2c3037; }
+      [data-composition-id="scene-compare"] .keys { position: absolute; left: 0; width: 1280px; top: 535px; height: 56px;
+        display: flex; justify-content: center; align-items: center; }
+      [data-composition-id="scene-compare"] .keycap { position: absolute; display: flex; gap: 12px; align-items: center; padding: 8px 18px; border-radius: 12px;
+        background: #1e2126; border: 1px solid #2c3037; opacity: 0; white-space: nowrap; }
+      [data-composition-id="scene-compare"] .kc-key { color: #8fc0ff; font-size: 26px; font-weight: 600; }
+      [data-composition-id="scene-compare"] .kc-text { color: #a3a9b3; font-size: 20px; }
+      [data-composition-id="scene-compare"] .endcard { position: absolute; left: 270px; top: 210px; width: 740px; padding: 36px 40px; border-radius: 14px;
+        background: #1a1c21; border: 1px solid #2c3037; text-align: center; box-sizing: border-box; }
+      [data-composition-id="scene-compare"] .steps { display: flex; justify-content: center; align-items: center; gap: 22px; color: #e6e8eb; font-size: 40px; font-weight: 700; }
+      [data-composition-id="scene-compare"] .arrow { color: #8fc0ff; }
+      [data-composition-id="scene-compare"] .help { margin-top: 22px; color: #a3a9b3; font-size: 24px; }
+      [data-composition-id="scene-compare"] .captions { position: absolute; left: 0; width: 1280px; top: 635px; height: 70px; }
+      [data-composition-id="scene-compare"] .cg { position: absolute; left: 90px; width: 1100px; top: 0; text-align: center; color: #e6e8eb; font-size: 30px;
+        font-weight: 600; line-height: 1.25; opacity: 0; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.from("#s-compare-stage", { opacity: 0, duration: 0.4, ease: "power2.out" }, 0);
+      tl.from("#s-compare-chip", { opacity: 0, y: -8, duration: 0.3, ease: "power2.out" }, 0.3);
+      tl.to("#s-compare-chip", { opacity: 0, duration: 0.3, ease: "power2.in" }, 2.5);
+      
+      const capWindows = [[1.041, 1.705], [1.705, 2.605], [2.614, 3.224], [3.224, 4.1240000000000006], [4.238, 5.138000000000001]];
+      capWindows.forEach(function (w, i) {
+        const el = "#s-compare-k" + i;
+        const fade = Math.min(0.25, (w[1] - w[0]) / 2);
+        tl.fromTo(el, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: fade, ease: "power2.out" }, w[0]);
+        tl.to(el, { opacity: 0, duration: fade, ease: "power2.in" }, w[1] - fade);
+        tl.set(el, { opacity: 0, visibility: "hidden" }, w[1]);
+      });
+      const groups = [[0.04, 1.89], [1.92, 3.28], [3.28, 5.16], [5.16, 6.85], [6.86, 7.670008166995831]];
+      groups.forEach(function (g, i) {
+        const el = "#s-compare-c" + i;
+        tl.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.15, ease: "power2.out" }, g[0]);
+        tl.to(el, { opacity: 0, duration: 0.12, ease: "power2.in" }, g[1] - 0.12);
+        tl.set(el, { opacity: 0, visibility: "hidden" }, g[1]);
+      });
+      
+      window.__timelines["scene-compare"] = tl;
+    </script>
+  </div>
+</template>

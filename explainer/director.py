@@ -221,11 +221,11 @@ def run(headed: bool, only: str | None, durations: Dict[str, float]) -> None:
         with sync_playwright() as p:
             # Playwright's bundled Chromium: video of an installed Chrome loses the bottom 89 px of every frame.
             browser = p.chromium.launch(headless=not headed)
-            started: float = time.monotonic()
             context = browser.new_context(viewport={"width": VIDEO_SIZE[0], "height": VIDEO_SIZE[1]},
                                           record_video_dir=str(video_dir), record_video_size={"width": VIDEO_SIZE[0], "height": VIDEO_SIZE[1]})
             context.add_init_script(CURSOR_JS)
             page: Page = context.new_page()
+            started: float = time.monotonic()  # the video's clock starts when the page is created
             errors: List[str] = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "favicon" not in m.location.get("url", "") else None)
