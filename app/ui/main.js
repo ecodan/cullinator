@@ -5,8 +5,9 @@ import { applyAppearance } from './core/theme.js';
 import { installKeyHandler, setOverrides, registerAction } from './core/actions.js';
 import { registerModule, registerEditor, registerAutomation, listModules } from './core/registry.js';
 import { flowOf, openingView } from './core/flow.js';
-import { state, on, loadSettings, refreshStatus, refreshItems, handleCoreEvent, applyMark, setFilter } from './core/store.js';
-import { initShell, showModule, toast } from './core/shell.js';
+import { state, on, loadSettings, refreshStatus, refreshItems, handleCoreEvent, applyMark, setFilter, saveSettings } from './core/store.js';
+import { initShell, showModule, toast, activeModule } from './core/shell.js';
+import { configureTour, startTourIfNew, maybeCullHint } from './core/tour.js';
 import { h } from './core/dom.js';
 import { registerImport } from './modules/import/index.js';
 import { registerCull, automationContext } from './modules/cull/index.js';
@@ -85,6 +86,12 @@ async function start() {
     state.view = openingView(flowOf(state.settings), state.order.length > 0);
   }
   showModule('cull');
+  configureTour({
+    showModule, activeModule, toast, save: saveSettings, settings: () => state.settings,
+    folderOpen: () => !!state.status.open, photosShown: () => state.order.length > 0,
+  });
+  startTourIfNew();
+  maybeCullHint();
   log(`ready: ${state.items.size} photos, modules: ${listModules().map((m) => m.id).join(', ')}`);
 }
 

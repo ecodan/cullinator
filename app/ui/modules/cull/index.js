@@ -17,6 +17,7 @@ import { createViewer } from './viewer.js';
 import { createFilmstrip } from './filmstrip.js';
 import { renderLeft, renderDetails } from './panels.js';
 import { createScope } from './scope.js';
+import { maybeCullHint } from '../../core/tour.js';
 import { registerEdits } from './edits.js';
 
 let grid = null;
@@ -89,7 +90,9 @@ function emptyState() {
   return h('div', { class: 'empty' },
     h('h1', {}, t('cull.empty.title')),
     h('p', { class: 'muted' }, t('cull.empty.body')),
-    h('button', { class: 'btn primary big', onclick: chooseFolder }, t('shell.open_folder')),
+    h('div', { 'data-tour': 'start', style: { display: 'flex', gap: '10px', justifyContent: 'center' } },
+      h('button', { class: 'btn primary big', onclick: chooseFolder }, t('shell.open_folder')),
+      h('button', { class: 'btn big', onclick: () => showModule('import') }, t('cull.empty.import'))),
     recent.length ? h('div', { class: 'section', style: { width: '100%' } }, h('h2', {}, t('cull.empty.recent')),
       h('div', { class: 'recent' }, recent.map((p) => h('button', { title: p, onclick: () => openPath(p) }, p)))) : null);
 }
@@ -110,7 +113,7 @@ function mount(host) {
     const viewBtn = (v, label, action, ic) => h('button', {
       class: 'btn', type: 'button', 'aria-pressed': String(state.view === v), title: t(label) + keyLabel(action), onclick: () => setView(v),
     }, icon(ic, { size: 15 }), h('span', { class: 'label' }, t(label)));
-    host.toolbar.append(h('div', { class: 'seg', role: 'group', 'aria-label': t('cull.layout') },
+    host.toolbar.append(h('div', { class: 'seg', role: 'group', 'data-tour': 'views', 'aria-label': t('cull.layout') },
       viewBtn('grid', 'cull.view.grid', 'view.grid', 'grid'), viewBtn('single', 'cull.view.single', 'view.open', 'single'),
       viewBtn('compare', 'cull.view.compare', 'view.compare', 'compare'), viewBtn('super', 'cull.view.super', 'view.superimpose', 'super')));
     if (state.view === 'grid' && state.selected.size > 1) host.toolbarEnd.append(h('span', { class: 'muted' }, t('cull.selected', { count: state.selected.size })));
@@ -175,10 +178,10 @@ function mount(host) {
   const off = [
     on('view', () => { drawToolbar(); scope.draw(); drawStage(); drawStatus(); }),
     on('opened', () => {
-      drawToolbar(); scope.draw(); drawStage(); drawStatus();
+      drawToolbar(); scope.draw(); drawStage(); drawStatus(); maybeCullHint();
     }),
     on('settings', drawToolbar),
-    on('order', () => { drawToolbar(); scope.draw(); drawStatus(); }),
+    on('order', () => { drawToolbar(); scope.draw(); drawStatus(); maybeCullHint(); }),
     on('items', scope.draw),
     on('cursor', () => { drawToolbar(); if (state.view === 'compare' || state.view === 'super') scope.draw(); }),
     on('super', () => { drawToolbar(); scope.draw(); }),

@@ -31,7 +31,7 @@ export function toast(message, kind = 'info') {
 function railButton(m) {
   const key = keysFor(`module.${m.id}`)[0];
   return h('button', {
-    class: 'railbtn', type: 'button', 'aria-current': m.id === activeId ? 'page' : null, title: key ? `${t(m.label ?? m.title)} (${formatCombo(key)})` : t(m.label ?? m.title), onclick: () => showModule(m.id),
+    class: 'railbtn', type: 'button', 'data-module': m.id, 'aria-current': m.id === activeId ? 'page' : null, title: key ? `${t(m.label ?? m.title)} (${formatCombo(key)})` : t(m.label ?? m.title), onclick: () => showModule(m.id),
   }, icon(m.icon, { size: 19 }), h('span', null, t(m.label ?? m.title)));
 }
 

@@ -437,3 +437,6 @@ button.livechip { border: none; cursor: pointer; font: inherit; font-size: 0.82e
   @keyframes coach-in { from { opacity: 0; } to { opacity: 1; } }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.coach-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; }
+.coach-keys-label { width: 44px; font-size: calc(11px * var(--text-scale, 1)); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.coach-key { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
