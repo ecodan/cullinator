@@ -128,6 +128,11 @@ fn main() {
     }
     let command: String = raw.remove(0);
     let args: Args = parse(raw);
+    // Asking for help must never run the command (`serve --help` used to start a server).
+    if args.has("--help") || args.positional.iter().any(|p| p == "-h") {
+        println!("{USAGE}");
+        return;
+    }
     let core: Arc<Core> = Core::new();
     match command.as_str() {
         "scan" => {
