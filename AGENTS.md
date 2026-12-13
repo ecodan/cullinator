@@ -36,6 +36,7 @@ cargo test -p cullinator-core --test core pending_files_are_flagged_and_recover 
 node --check app/ui/<file>.js              # syntax check for one file
 node --test 'app/ui/tests/*.test.mjs'      # JS tests (Node 22 built-in runner, no npm); includes the locale-key check
 scripts/ui-preview.sh [dir]                # serve a synthetic 60-photo shoot with an isolated home; prints the URL
+python3 scripts/ui-smoke.py                 # browser smoke test of the UI (needs `pip install playwright pillow` and a release `cull`); `--headed`, `--keep-shots DIR`
 scripts/coverage.sh                        # line coverage per file (needs rustup's llvm-tools); `scripts/coverage.sh missed core/src/x.rs` lists uncovered lines
 cargo test -p cullinator-core --test ollama -- --ignored   # optional: the Assistant against a local Ollama model
 cd app/src-tauri && cargo tauri build      # .app and .dmg (needs `cargo install tauri-cli --version "^2"`)
