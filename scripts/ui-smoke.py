@@ -13,6 +13,7 @@ layering, Enter/Space on focused buttons, filter chips, and console errors.
 Exit code 0 when every check passes. The desktop window (WebKit) is not covered; see the PR notes.
 """
 import argparse
+import json
 import re
 import socket
 import subprocess
@@ -49,12 +50,12 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def start_server(shoot: Path, home: Path) -> Tuple[subprocess.Popen, str]:
+def start_server(shoot: Path | None, home: Path) -> Tuple[subprocess.Popen, str]:
     if not CULL.exists():
         sys.exit(f"{CULL} not found; run: cargo build --release -p cullinator-cli")
     env: dict = {"CULLINATOR_HOME": str(home), "CULLINATOR_NO_ANALYSIS": "1", "PATH": "/usr/bin:/bin"}
     proc: subprocess.Popen = subprocess.Popen(
-        [str(CULL), "serve", str(shoot), "--port", str(free_port())], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        [str(CULL), "serve", *([str(shoot)] if shoot else []), "--port", str(free_port())], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     assert proc.stdout is not None
     deadline: float = time.time() + 30
     while time.time() < deadline:
@@ -244,6 +245,121 @@ def run(page: Page, url: str, shots: Path | None) -> None:
     check("no console or page errors", lambda: expect(not errors, "; ".join(errors[:3])))
 
 
+def seed_settings(home: Path, settings: dict) -> None:
+    """Write the settings file before the server starts. The tour flags decide whether a pop-up shows."""
+    (home / "support").mkdir(parents=True, exist_ok=True)
+    (home / "support" / "settings.json").write_text(json.dumps(settings))
+
+
+def coach_title(page: Page) -> str:
+    loc = page.locator(".coach-pop .coach-title")
+    return loc.inner_text() if loc.count() else ""
+
+
+def run_first_launch(p: Playwright, headed: bool, base: Path) -> None:
+    """The tour and the culling hint, on three fresh homes: nothing open, a folder open, an upgrader."""
+    def fresh(name: str, settings: dict | None, shoot: Path | None):
+        home: Path = base / name
+        home.mkdir()
+        if settings is not None:
+            seed_settings(home, settings)
+        return start_server(shoot, home)
+
+    browser = launch(p, headed)
+    procs: List[subprocess.Popen] = []
+    try:
+        # 1. No folder open: four steps, the last on the empty Cull page.
+        proc, url = fresh("home-empty", None, None)
+        procs.append(proc)
+        page: Page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.goto(url)
+        page.wait_for_selector(".coach-pop", timeout=15000)
+
+        def tour_steps() -> None:
+            want = [("Import", '[data-module="import"]'), ("Cull", '[data-module="cull"]'),
+                    ("Organize", '[data-module="organize"]'), ("Start here", '[data-tour="start"]')]
+            for i, (title, target) in enumerate(want):
+                expect(coach_title(page) == title or coach_title(page).endswith(title), f"step {i + 1} shows {title!r}, got {coach_title(page)!r}")
+                ring = page.locator(".coach-ring").bounding_box()
+                tgt = page.locator(target).first.bounding_box()
+                expect(ring is not None and tgt is not None and ring["x"] <= tgt["x"] + tgt["width"] and tgt["x"] <= ring["x"] + ring["width"]
+                       and ring["y"] <= tgt["y"] + tgt["height"] and tgt["y"] <= ring["y"] + ring["height"], f"the ring does not sit on {target}")
+                if i < len(want) - 1:
+                    page.click(".coach-pop .btn.primary")
+                    page.wait_for_timeout(100)
+        check("tour: four pop-ups, each ringing its real control, ending on the empty Cull page", tour_steps)
+
+        def escape_ends_it() -> None:
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(200)
+            expect(page.locator(".coach-pop").count() == 0, "Escape left the pop-up open")
+            page.reload()
+            page.wait_for_selector(".empty", timeout=15000)
+            page.wait_for_timeout(600)
+            expect(page.locator(".coach-pop").count() == 0, "the tour came back after a reload")
+        check("tour: Escape ends it for good", escape_ends_it)
+        page.close()
+
+        # 2. A folder open: three steps, keys are held back, then the culling hint, once.
+        shoot: Path = base / "shoot-first"
+        make_shoot(shoot)
+        proc, url = fresh("home-folder", None, shoot)
+        procs.append(proc)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.goto(url)
+        page.wait_for_selector(".coach-pop", timeout=15000)
+
+        def keys_are_held() -> None:
+            before: str = left_mode(page)
+            marks_before: str = page.evaluate("() => document.querySelectorAll('.badge').length.toString()")
+            for key in ("b", "a", "d", "ArrowRight"):
+                page.keyboard.press(key)
+            page.wait_for_timeout(200)
+            expect(left_mode(page) == before, "B moved the Library under the pop-up")
+            expect(page.evaluate("() => document.querySelectorAll('.badge').length.toString()") == marks_before, "A or D marked a photo under the pop-up")
+        check("tour: keys do not reach the photos underneath", keys_are_held)
+
+        def hint_once() -> None:
+            for _ in range(3):
+                page.click(".coach-pop .btn.primary")
+                page.wait_for_timeout(150)
+            page.wait_for_function("() => document.querySelector('.coach-title')?.textContent === 'Culling basics'", timeout=4000)
+            expect(page.locator(".coach-pop .coach-key").count() >= 8, "the hint lists too few keys")
+            page.click(".coach-pop .btn.primary")
+            page.wait_for_timeout(200)
+            expect(page.locator(".coach-pop").count() == 0, "Got it left the hint open")
+            page.reload()
+            page.wait_for_selector(".tile", timeout=15000)
+            page.wait_for_timeout(600)
+            expect(page.locator(".coach-pop").count() == 0, "the tour or hint came back after a reload")
+        check("hint: the culling hint follows the tour, once", hint_once)
+
+        def replay() -> None:
+            page.click('.railbtn:has-text("Settings")')
+            page.click("#settings-getting-started .btn")
+            page.wait_for_selector(".coach-pop", timeout=4000)
+            expect(coach_title(page) == "Import", "the replay did not start at Import")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(200)
+        check("replay: Settings → Show the tour again starts it", replay)
+        page.close()
+
+        # 3. An upgrader: a settings file from before the tour. Nothing is shown.
+        proc, url = fresh("home-upgrade", {"theme": "dark"}, base / "shoot-first")
+        procs.append(proc)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.goto(url)
+        page.wait_for_selector(".tile", timeout=15000)
+        page.wait_for_timeout(800)
+        check("upgrade: an older settings file shows no tour and no hint", lambda: expect(page.locator(".coach-pop").count() == 0, "an upgrader was toured"))
+        page.close()
+    finally:
+        browser.close()
+        for proc in procs:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
 def main() -> int:
     ap: argparse.ArgumentParser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--headed", action="store_true", help="show the browser")
@@ -256,6 +372,7 @@ def main() -> int:
         base: Path = Path(tmp)
         make_shoot(base / "shoot")
         (base / "home").mkdir()
+        seed_settings(base / "home", {"tour_seen": True, "cull_hint_seen": True})
         proc, url = start_server(base / "shoot", base / "home")
         try:
             with sync_playwright() as p:
@@ -267,6 +384,8 @@ def main() -> int:
         finally:
             proc.terminate()
             proc.wait(timeout=10)
+        with sync_playwright() as p:
+            run_first_launch(p, args.headed, base)
     width: int = max(len(n) for n, _, _ in results)
     for name, ok, why in results:
         print(f"{'PASS' if ok else 'FAIL'}  {name.ljust(width)}{'' if ok else '  ' + why}")
