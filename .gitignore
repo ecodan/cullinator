@@ -4,3 +4,4 @@ node_modules/
 .playwright-mcp/
 .superpowers/
 .specs/
+__pycache__/

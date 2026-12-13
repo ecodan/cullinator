@@ -33,7 +33,7 @@ A card is only ever a source for **Import**. Cull your photos after importing th
 
 The first time you open Cullinator, a few pop-ups point at **Import**, **Cull** and **Organize** in the rail and say what each is for, then at the empty Cull screen: bring in a card with **Import from a card**, or **Open folder…** for a folder that already holds a shoot. Press **Next** to step through, or **Skip tour** or **Esc** to close it. While a pop-up is open the rest of the screen waits.
 
-The first time photos appear in Cull, one more pop-up points at the view switch and lists the keys for views, marks, stars and moving. It shows the keys you have set, not the defaults. Both pop-ups appear once. To see them again, use **Settings → Getting started → Show the tour again**.
+The first time photos appear in Cull, two more pop-ups follow. The first points at the view switch and lists the keys for views, marks, stars and moving; it shows the keys you have set, not the defaults. The second points at the flow button and explains Grid flow and Darkroom flow (see [chapter 3](03-culling.md)). All of these appear once. To see them again, use **Settings → Getting started → Show the tour again**.
 
 If you upgraded from an earlier version you are not shown them unless you ask.
 

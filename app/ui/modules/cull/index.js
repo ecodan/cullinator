@@ -120,7 +120,7 @@ function mount(host) {
     host.toolbarEnd.append(h('button', { class: 'btn', onclick: () => rescan(), title: t('cull.rescan.help') + hint('shoot.rescan') }, t('cull.rescan')));
     const flow = flowOf(state.settings);
     const flowBtn = h('button', {
-      class: 'btn flowbtn', type: 'button', 'aria-haspopup': 'menu', title: t('cull.flow'), 'aria-label': `${t('cull.flow')}: ${t(`flow.${flow}`)}`,
+      class: 'btn flowbtn', type: 'button', 'data-tour': 'flow', 'aria-haspopup': 'menu', title: t('cull.flow'), 'aria-label': `${t('cull.flow')}: ${t(`flow.${flow}`)}`,
       onclick: () => openMenu(flowBtn, ['grid', 'darkroom'].map((f) => ({ label: t(`flow.${f}`), checked: f === flow, run: () => chooseFlow(f) })), { label: t('cull.flow') }),
     }, icon(flow === 'darkroom' ? 'film' : 'grid', { size: 15 }), h('span', { class: 'label' }, t(`flow.${flow}`)), icon('chevron', { size: 12 }));
     host.toolbarEnd.append(flowBtn);

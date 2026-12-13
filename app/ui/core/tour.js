@@ -62,6 +62,16 @@ function hintBody() {
   ];
 }
 
+function flowBody() {
+  return [
+    h('p', { style: { margin: '0 0 6px' } }, t('tour.flow.body')),
+    h('div', { style: { fontWeight: '600', color: 'var(--text)' } }, t('flow.grid')),
+    h('p', { style: { margin: '0 0 6px' } }, t('tour.flow.grid')),
+    h('div', { style: { fontWeight: '600', color: 'var(--text)' } }, t('flow.darkroom')),
+    h('p', { style: { margin: 0 } }, t('tour.flow.darkroom')),
+  ];
+}
+
 const pick = (selector) => () => document.querySelector(selector);
 
 export function startTour() {
@@ -86,8 +96,10 @@ export function startTourIfNew() {
 export function maybeCullHint() {
   if (env.settings().cull_hint_seen !== false || seen.has('cull_hint_seen') || isCoachOpen()) return;
   if (env.activeModule() !== 'cull' || !env.photosShown() || !document.querySelector('[data-tour="views"]')) return;
-  showCoach([{ target: pick('[data-tour="views"]'), title: t('tour.hint.title'), body: hintBody(), place: 'below', next: t('tour.hint.ok') }],
-    { onClose: (reason) => { if (reason !== 'empty') markSeen('cull_hint_seen'); } });
+  showCoach([
+    { target: pick('[data-tour="views"]'), title: t('tour.hint.title'), body: hintBody(), place: 'below', wide: true },
+    { target: pick('[data-tour="flow"]'), title: t('tour.flow.title'), body: flowBody(), place: 'below', next: t('tour.hint.ok') },
+  ], { onClose: (reason) => { if (reason !== 'empty') markSeen('cull_hint_seen'); } });
 }
 
 /** Settings → Getting started: forget both flags and start over now. */

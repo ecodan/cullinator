@@ -59,7 +59,7 @@ export function resolveSteps(steps) {
  * Show steps one after another. opts.onClose(reason) runs once, with 'done' (last step's button),
  * 'skip' (Skip tour), 'escape', or 'empty' (no step had a target, so nothing was shown and the
  * caller must not remember it as seen). A step's `allow` is a selector of elements that stay
- * clickable under the dimming while that step is up. Returns a function that closes it quietly.
+ * clickable under the dimming while that step is up; `wide` gives a step a broader pop-up. Returns a function that closes it quietly.
  */
 export function showCoach(steps, opts = {}) {
   if (session) session.close(null);
@@ -96,6 +96,7 @@ export function showCoach(steps, opts = {}) {
     const r = el.getBoundingClientRect();
     ring.style.left = `${r.left - 4}px`; ring.style.top = `${r.top - 4}px`;
     ring.style.width = `${r.width + 8}px`; ring.style.height = `${r.height + 8}px`;
+    pop.classList.toggle('wide', !!step.wide); // size it before measuring it
     const pr = pop.getBoundingClientRect();
     const p = placePopover({ x: r.left, y: r.top, w: r.width, h: r.height }, { w: pr.width, h: pr.height },
       { w: window.innerWidth, h: window.innerHeight }, step.place || 'right');
