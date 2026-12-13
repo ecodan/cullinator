@@ -57,13 +57,14 @@ export function resolveSteps(steps) {
 
 /**
  * Show steps one after another. opts.onClose(reason) runs once, with 'done' (last step's button),
- * 'skip' (Skip tour) or 'escape'. opts.allow is a selector of elements that stay clickable under
- * the dimming. Returns a function that closes it quietly.
+ * 'skip' (Skip tour), 'escape', or 'empty' (no step had a target, so nothing was shown and the
+ * caller must not remember it as seen). A step's `allow` is a selector of elements that stay
+ * clickable under the dimming while that step is up. Returns a function that closes it quietly.
  */
 export function showCoach(steps, opts = {}) {
   if (session) session.close(null);
   const list = resolveSteps(steps);
-  if (!list.length) { opts.onClose?.('done'); return () => {}; }
+  if (!list.length) { opts.onClose?.('empty'); return () => {}; }
 
   const ring = h('div', { class: 'coach-ring', 'aria-hidden': 'true' });
   const arrow = h('div', { class: 'coach-arrow', 'aria-hidden': 'true' });
@@ -79,8 +80,11 @@ export function showCoach(steps, opts = {}) {
   // on to it, and ends the tour (the person has chosen what to do next).
   const scrim = h('div', { class: 'coach', onclick: (e) => {
     if (e.target !== scrim) return;
-    const under = opts.allow && document.elementsFromPoint(e.clientX, e.clientY).find((el) => el !== scrim && el.matches?.(opts.allow));
-    if (under) { finish('done'); under.click(); }
+    const allow = list[index]?.allow;
+    if (!allow) return;
+    setInert(false); // inert elements are invisible to hit testing
+    const under = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el !== scrim && el.matches?.(allow));
+    if (under) { finish('done'); under.click(); } else setInert(true);
   } }, ring, pop);
   let index = -1;
   let closed = false;
@@ -88,7 +92,7 @@ export function showCoach(steps, opts = {}) {
   const place = () => {
     const step = list[index];
     const el = step.target();
-    if (!el) return;
+    if (!el) { advance(); return; } // the control went away (the screen was redrawn): move on
     const r = el.getBoundingClientRect();
     ring.style.left = `${r.left - 4}px`; ring.style.top = `${r.top - 4}px`;
     ring.style.width = `${r.width + 8}px`; ring.style.height = `${r.height + 8}px`;
@@ -119,8 +123,13 @@ export function showCoach(steps, opts = {}) {
   const onResize = () => place();
   const onFocusOut = (e) => { if (e.relatedTarget && !pop.contains(e.relatedTarget)) next.focus(); };
 
+  // The page under the pop-up is inert: Tab cannot leave the pop-up, and a focused control there
+  // cannot take Enter or Space.
+  const inerted = [...document.body.children].filter((n) => n !== scrim && !n.inert);
+  function setInert(on) { inerted.forEach((n) => { n.inert = on; }); }
   const removeGate = setModal(isCoachOpen);
   const detach = () => {
+    setInert(false);
     window.removeEventListener('resize', onResize);
     pop.removeEventListener('focusout', onFocusOut);
     removeGate();
@@ -138,6 +147,7 @@ export function showCoach(steps, opts = {}) {
   window.addEventListener('resize', onResize);
   pop.addEventListener('focusout', onFocusOut);
   document.body.append(scrim);
+  setInert(true);
   show(0);
   return () => session?.close(null);
 }

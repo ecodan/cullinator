@@ -33,7 +33,7 @@ test('hintRows drops an unbound action instead of showing an empty key', () => {
 });
 
 test('hintRows collapses the scores to 1–5 only while all five are on their digits', () => {
-  assert.deepEqual(row(hintRows(keys()), 'score').keys.map((k) => k.combo), ['1–5', '0']);
+  assert.deepEqual(row(hintRows(keys()), 'score').keys.map((k) => k.combo), ['tour.hint.range', '0']);
   const rebound = row(hintRows(keys({ 'score.3': ['Shift+3'] })), 'score').keys.map((k) => k.combo);
   assert.deepEqual(rebound, ['1', '2', 'Shift+3', '4', '5', '0']);
 });
@@ -43,4 +43,9 @@ test('markSeen keeps the flag for this session when saving fails', async () => {
   await markSeen('tour_seen', () => Promise.reject(new Error('read-only')), (m) => toasts.push(m));
   assert.equal(seenThisSession('tour_seen'), true);
   assert.deepEqual(toasts, ['read-only']);
+});
+
+test('hintRows keeps the star number on each score entry, so a rebound key still says how many', () => {
+  const rebound = row(hintRows(keys({ 'score.1': ['Q'], 'score.2': ['W'] })), 'score').keys;
+  assert.deepEqual(rebound.filter((k) => k.n).map((k) => [k.combo, k.n]), [['Q', 1], ['W', 2], ['3', 3], ['4', 4], ['5', 5]]);
 });

@@ -43,8 +43,8 @@ export function hintRows(keys = keysFor) {
   const first = (id) => keys(id)[0];
   const entry = (id, what) => (first(id) ? { combo: first(id), what: t(what) } : null);
   const scores = SCORES.every((id, i) => first(id) === String(i + 1))
-    ? [{ combo: '1–5', what: t('tour.hint.what.stars') }]
-    : SCORES.map((id) => entry(id, 'tour.hint.what.star'));
+    ? [{ combo: t('tour.hint.range'), what: t('tour.hint.what.stars') }]
+    : SCORES.map((id, i) => (first(id) ? { combo: first(id), what: t('tour.hint.what.star', { count: i + 1 }), n: i + 1 } : null));
   const rows = [
     { id: 'views', label: t('tour.hint.views'), keys: [entry('view.open', 'cull.view.single'), entry('view.grid', 'cull.view.grid'), entry('view.compare', 'cull.view.compare'), entry('view.superimpose', 'cull.view.super')] },
     { id: 'mark', label: t('tour.hint.mark'), keys: [entry('mark.keep', 'tour.hint.what.keep'), entry('mark.dump', 'tour.hint.what.dump'), entry('mark.skip', 'tour.hint.what.skip'), entry('mark.clear', 'tour.hint.what.clear')] },
@@ -71,10 +71,11 @@ export function startTour() {
   if (env.activeModule() !== 'cull') env.showModule('cull');
   const steps = tourSteps({ folderOpen }).map((s) => ({
     target: pick(s.target), title: s.title, body: s.body, place: s.id === 'start' ? 'below' : 'right',
+    // Only the last step lets the empty-state buttons through; earlier steps hold the page still.
+    allow: s.id === 'start' ? '[data-tour="start"] button' : null,
   }));
   showCoach(steps, {
-    allow: '[data-tour="start"] button',
-    onClose: () => { markSeen('tour_seen'); maybeCullHint(); },
+    onClose: (reason) => { if (reason === 'empty') return; markSeen('tour_seen'); maybeCullHint(); },
   });
 }
 
@@ -86,7 +87,7 @@ export function maybeCullHint() {
   if (env.settings().cull_hint_seen !== false || seen.has('cull_hint_seen') || isCoachOpen()) return;
   if (env.activeModule() !== 'cull' || !env.photosShown() || !document.querySelector('[data-tour="views"]')) return;
   showCoach([{ target: pick('[data-tour="views"]'), title: t('tour.hint.title'), body: hintBody(), place: 'below', next: t('tour.hint.ok') }],
-    { onClose: () => { markSeen('cull_hint_seen'); } });
+    { onClose: (reason) => { if (reason !== 'empty') markSeen('cull_hint_seen'); } });
 }
 
 /** Settings → Getting started: forget both flags and start over now. */

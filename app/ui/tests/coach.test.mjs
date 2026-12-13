@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getAction, keysFor, findConflicts, setContext } from '../core/actions.js';
-import { placePopover, resolveSteps, isCoachOpen } from '../core/coach.js';
+import { placePopover, resolveSteps, isCoachOpen, showCoach } from '../core/coach.js';
 
 setContext({ module: 'cull', view: 'grid' });
 const VIEW = { w: 1024, h: 700 };
@@ -45,4 +45,11 @@ test('coach.close is an overlay Escape action that never clashes with the menu o
   assert.equal(isCoachOpen(), false);
   assert.equal(a.when(), false);
   assert.equal(findConflicts().has('coach.close'), false);
+});
+
+test('showCoach reports "empty" (not "done") when no step has a target, so nothing is saved as seen', () => {
+  const reasons = [];
+  showCoach([{ title: 'a', target: () => null }], { onClose: (r) => reasons.push(r) });
+  assert.deepEqual(reasons, ['empty']);
+  assert.equal(isCoachOpen(), false);
 });

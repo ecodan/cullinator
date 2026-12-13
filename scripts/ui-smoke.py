@@ -289,6 +289,23 @@ def run_first_launch(p: Playwright, headed: bool, base: Path) -> None:
                     page.wait_for_timeout(100)
         check("tour: four pop-ups, each ringing its real control, ending on the empty Cull page", tour_steps)
 
+        def tour_is_modal() -> None:
+            page.goto(url)
+            page.wait_for_selector(".coach-pop", timeout=15000)
+            # The empty-state buttons only work in the last step: a click on one during step 1 does nothing.
+            box = page.locator('[data-tour="start"] button').first.bounding_box()
+            expect(box is not None, "the empty state has no buttons")
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            page.wait_for_timeout(200)
+            expect(coach_title(page) == "Import", f"a click under the scrim ended step 1 ({coach_title(page)!r})")
+            # Tab must stay inside the pop-up, so Enter after Tab can't press a rail button.
+            for _ in range(4):
+                page.keyboard.press("Tab")
+            page.keyboard.press("Enter")
+            page.wait_for_timeout(200)
+            expect(page.locator('.railbtn[aria-current="page"]').get_attribute("data-module") == "cull", "Tab then Enter switched module under the pop-up")
+        check("tour: Tab stays in the pop-up and clicks under it do nothing before the last step", tour_is_modal)
+
         def escape_ends_it() -> None:
             page.keyboard.press("Escape")
             page.wait_for_timeout(200)
@@ -298,6 +315,25 @@ def run_first_launch(p: Playwright, headed: bool, base: Path) -> None:
             page.wait_for_timeout(600)
             expect(page.locator(".coach-pop").count() == 0, "the tour came back after a reload")
         check("tour: Escape ends it for good", escape_ends_it)
+        page.close()
+
+        # 1b. On the last step the empty-state buttons work: pressing one ends the tour and acts.
+        proc, url = fresh("home-empty-click", None, None)
+        procs.append(proc)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.goto(url)
+        page.wait_for_selector(".coach-pop", timeout=15000)
+
+        def last_step_click_through() -> None:
+            for _ in range(3):
+                page.click(".coach-pop .btn.primary")
+                page.wait_for_timeout(100)
+            expect(coach_title(page) == "Start here", f"expected the last step, got {coach_title(page)!r}")
+            page.mouse.click(*[page.locator('[data-tour="start"] button').nth(1).bounding_box()[k] + page.locator('[data-tour="start"] button').nth(1).bounding_box()[d] / 2 for k, d in (("x", "width"), ("y", "height"))])
+            page.wait_for_timeout(300)
+            expect(page.locator(".coach-pop").count() == 0, "the tour stayed up after pressing Import from a card")
+            expect(page.locator('.railbtn[aria-current="page"]').get_attribute("data-module") == "import", "Import from a card did not open Import")
+        check("tour: on the last step, Import from a card ends the tour and opens Import", last_step_click_through)
         page.close()
 
         # 2. A folder open: three steps, keys are held back, then the culling hint, once.
