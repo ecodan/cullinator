@@ -84,6 +84,18 @@ function isTyping(target) {
   return tag === 'INPUT' && !['checkbox', 'radio', 'range', 'button'].includes(target.type);
 }
 
+/**
+ * Enter and Space on a focused button, link or menu item press that control. A plain action
+ * bound to them (Cull's "open photo") must not steal the key; an overlay action (a menu's
+ * "activate") may, because it exists to handle exactly that.
+ */
+export function leavesKeyToControl(combo, target, hit) {
+  if (combo !== 'Enter' && combo !== 'Space') return false;
+  if (!target || !target.tagName || hit?.layer === 'overlay') return false;
+  const role = target.getAttribute ? target.getAttribute('role') : null;
+  return ['BUTTON', 'A', 'SUMMARY'].includes(target.tagName) || role === 'button' || role === 'menuitem';
+}
+
 let capture = null;
 /** Settings uses this to grab the next key press for rebinding. Pass null to stop. */
 export function captureNextKey(fn) { capture = fn; }
@@ -103,7 +115,7 @@ export function installKeyHandler() {
     if (document.querySelector('dialog[open]')) return;
     if (isTyping(e.target) && combo !== 'Escape') return;
     const hit = actionFor(combo);
-    if (!hit) return;
+    if (!hit || leavesKeyToControl(combo, e.target, hit)) return;
     e.preventDefault();
     hit.run();
   }, true);

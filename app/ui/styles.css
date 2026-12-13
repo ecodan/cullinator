@@ -201,6 +201,7 @@ button.link { border: 0; background: transparent; color: var(--accent); padding:
 .vpill.br { right: 14px; bottom: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .vpill .badge { position: static; }
 .vpill .vscore { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
+.vpill .vscore[hidden] { display: none; }
 .vpill .vscore .ic { color: var(--picked); }
 .vbar { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; max-width: calc(100% - 24px); background: var(--scrim); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: 0 8px 22px var(--shadow); pointer-events: none; }
 .vbar > * { pointer-events: auto; }

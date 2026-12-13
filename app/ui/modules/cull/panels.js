@@ -6,7 +6,6 @@ import { listAutomations, listEditors, onRegistryChanged } from '../../core/regi
 import { keysFor, runAction } from '../../core/actions.js';
 import { disclosure, stars, formatCombo } from '../../core/ui.js';
 import { icon } from '../../core/icons.js';
-import { flowOf } from '../../core/flow.js';
 import { activeFilters, chipText } from '../../core/filters.js';
 
 const keyHint = (id) => { const k = keysFor(id)[0]; return k ? ` (${k})` : ''; };
@@ -220,7 +219,6 @@ export function renderDetails(container) {
     const items = ids.map((id) => state.items.get(id)).filter(Boolean);
     const item = items.length === 1 ? items[0] : cursorItem();
     const many = items.length > 1;
-    const flow = flowOf(state.settings);
     container.append(header(items, many ? null : item));
     if (!items.length && !item) return;
 
@@ -241,7 +239,7 @@ export function renderDetails(container) {
 
     if (item && !many) {
       const rows = infoRows(item);
-      container.append(h('div', { class: 'insp-sec' }, disclosure({ id: 'inspector.info', focusKey: 'insp.disc.info', title: t('inspector.info'), open: flow === 'grid' },
+      container.append(h('div', { class: 'insp-sec' }, disclosure({ id: 'inspector.info', focusKey: 'insp.disc.info', title: t('inspector.info'), open: true },
         h('dl', { class: 'meta' }, rows.map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])))));
     }
 
@@ -257,7 +255,7 @@ export function renderDetails(container) {
     } else {
       body.push(h('div', { class: 'placeholder-box' }, t('details.edits_later')));
     }
-    container.append(h('div', { class: 'insp-sec' }, disclosure({ id: 'inspector.edits', focusKey: 'insp.disc.edits', title: t('inspector.edits'), open: flow === 'darkroom' }, body)));
+    container.append(h('div', { class: 'insp-sec' }, disclosure({ id: 'inspector.edits', focusKey: 'insp.disc.edits', title: t('inspector.edits'), open: false }, body)));
     restore();
   }
 

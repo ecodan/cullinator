@@ -65,3 +65,13 @@ test('onActionsChanged returns an unsubscribe that stops notifications', () => {
   setOverrides({});
   assert.equal(calls, 1);
 });
+
+test('Enter and Space on a focused button are left to the button unless an overlay owns them', async () => {
+  const { leavesKeyToControl } = await import('../core/actions.js');
+  const button = { tagName: 'BUTTON', getAttribute: () => null };
+  const body = { tagName: 'BODY', getAttribute: () => null };
+  assert.equal(leavesKeyToControl('Space', button, { layer: 'module' }), true);
+  assert.equal(leavesKeyToControl('Enter', button, { layer: 'overlay' }), false);
+  assert.equal(leavesKeyToControl('Enter', body, { layer: 'module' }), false);
+  assert.equal(leavesKeyToControl('KeyG', button, { layer: 'module' }), false);
+});

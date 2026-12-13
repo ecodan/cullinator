@@ -17,7 +17,7 @@ test('marks chips', () => {
 test('folder and score chips, in order', () => {
   const chips = activeFilters({ ...DEFAULT_FILTER, min_score: 3, folder: '100CANON/sub' });
   assert.deepEqual(chips.map((c) => c.key), ['folder', 'min_score']);
-  assert.deepEqual(chips[0], { key: 'folder', label: 'scope.folder', params: { name: 'sub', path: '100CANON/sub' }, clear: { folder: null } });
+  assert.deepEqual(chips[0], { key: 'folder', label: 'scope.folder', params: { name: 'sub', path: '100CANON/sub' }, clear: { folder: null, folder_only: false } });
   assert.deepEqual(chips[1], { key: 'min_score', label: 'scope.score', params: { score: 3 }, clear: { min_score: 0 } });
 });
 
@@ -76,4 +76,9 @@ test('count form is "of" with chips or when shown differs from total', () => {
   assert.equal(scopeCountForm(0, 63, []), 'of');
   assert.equal(scopeCountForm(63, 63, []), 'total');
   assert.equal(scopeCountForm(63, 63, [{}]), 'of');
+});
+
+test('removing the folder chip also leaves "Include subfolders" mode, so no photos vanish unexplained', () => {
+  const chip = activeFilters({ ...DEFAULT_FILTER, folder: 'a/b', folder_only: true }).find((c) => c.key === 'folder');
+  assert.deepEqual(chip.clear, { folder: null, folder_only: false });
 });

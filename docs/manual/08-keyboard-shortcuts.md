@@ -38,7 +38,7 @@ If you enable plugins that add stages to the left rail, the numbers follow the o
 
 | Key | Action | Where |
 |---|---|---|
-| **Enter** or **Space** | Open the photo, or go back to the grid | Grid, Single, Compare, Superimpose |
+| **Enter** or **Space** | Open the photo, or go back to the grid | Grid, Single, Compare, Superimpose. When a button or menu item has keyboard focus, Enter and Space press it instead |
 | **G** | Go to the grid | Single, Compare, Superimpose |
 | **Esc** | Step back: to the grid (in Darkroom flow, Compare and Superimpose step back to Single first) | Single, Compare, Superimpose |
 | **C** | Compare side by side (press again to leave) | Anywhere in Cull |

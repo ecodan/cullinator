@@ -21,7 +21,7 @@ export function activeFilters(filter) {
   const chips = [];
   if (filter.folder) {
     const name = filter.folder.split('/').filter(Boolean).pop() || filter.folder;
-    chips.push({ key: 'folder', label: 'scope.folder', params: { name, path: filter.folder }, clear: reset('folder') });
+    chips.push({ key: 'folder', label: 'scope.folder', params: { name, path: filter.folder }, clear: { ...reset('folder'), folder_only: DEFAULT_FILTER.folder_only } });
   }
   const marks = ALL_MARKS.filter((m) => (filter.marks || []).includes(m));
   if (marks.length > 0 && marks.length < ALL_MARKS.length) {

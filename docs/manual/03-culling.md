@@ -99,7 +99,7 @@ Every photo has a **mark** and a **score**. They are separate.
 - Press a mark key again on a photo that already has that mark to clear it.
 - In Single view, marking a photo moves on to the next one, so you can go through a shoot with one hand on the keys.
 - **Score** 1 to 5 with **1** to **5** (**0** clears the score). The score is written to the photo's `.xmp` sidecar as a star rating (see [chapter 7](07-sidecars.md)).
-- The inspector in the right panel has the same buttons: under the photo's name and camera details, **Keep**, **Dump** and **Skip**, and five stars for the score. Clicking the active score clears it. Below them are two sections: **Info** (capture time, camera, lens, exposure, file, folder) and **Quick edits**. The Info section starts open in Grid flow and Quick edits in Darkroom flow; open or close either by clicking its heading. With several photos selected, the inspector shows how many and applies marks, scores and quick edits to all of them.
+- The inspector in the right panel has the same buttons: under the photo's name and camera details, **Keep**, **Dump** and **Skip**, and five stars for the score. Clicking the active score clears it. Below them are two sections: **Info** (capture time, camera, lens, exposure, file, folder) and **Quick edits**. Info starts open and Quick edits closed, in either flow; open or close either by clicking its heading, and Cullinator remembers your choice. With several photos selected, the inspector shows how many and applies marks, scores and quick edits to all of them.
 - Marking changes nothing on disk beyond Cullinator's own state file. Dumped photos are not deleted until you run [Organize](05-organize.md).
 
 The status bar always shows the counts: "Keep n · Dump n · Skip n · Unmarked n".
