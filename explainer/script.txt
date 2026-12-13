@@ -1,0 +1,19 @@
+Cullinator helps you get from a card full of shots to a folder of keepers, fast. There are three steps: Import, Cull, and Organize. And your photos are never modified.
+
+Import copies your card into a folder you choose. Pick the source, pick the destination, and set a name pattern like year and date. Every file is read back and checked before it counts, and nothing on the card is touched.
+
+Cull is where you go through the shoot. The grid shows everything. Press Enter to look closely at one photo, and G to come back.
+
+Mark each photo as you go: A to keep, D to dump, S to skip, and one to five for stars. Filters narrow the grid to what you care about.
+
+Not sure which is sharper? Press C to compare two side by side, zoom in on both together, and keep the winner with one key.
+
+Press O to stack two photos on top of each other and flip between them. Blinks and soft focus show up instantly.
+
+Quick edits fix the small things: straighten, crop, exposure. They're saved beside your photo as a standard sidecar, so other editors can read them.
+
+Or just ask the Assistant: dump everything unmarked from before nine. It proposes the change, and nothing happens until you approve.
+
+When you're done, Organize files the keepers into folders by your own rules, sends the dumps to the Trash, and shows you the whole plan first. Changed your mind? Undo.
+
+That's it: Import, Cull, Organize. Press the question mark on any screen for help, or just ask the Assistant.
