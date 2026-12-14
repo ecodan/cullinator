@@ -109,7 +109,9 @@ The core owns all state and file access; front ends hold only a view.
 **Assistant** (`crates/core/src/assistant/`)
 - Files:
   - `llm.rs` is the only file that touches the `genai` crate.
-  - `tools.rs` holds the tools the model can call.
+  - `tools.rs` holds the tools the model can call. `read_help` is read-only: it searches and reads the compiled-in manual
+    through `help::read`, and `session::system_prompt` adds `help::contents()` (the manual's table of contents) in code, so a
+    prompt override still gets it.
   - `session.rs` runs the turn loop, proposals, and Apply/Undo.
   - `config.rs` reads `agents.json` and `prompts/*.toml`.
   - `memory.rs` holds what the Assistant remembers.

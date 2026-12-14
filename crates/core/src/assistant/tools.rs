@@ -71,6 +71,11 @@ pub fn defs() -> Vec<ToolDef> {
             "type": "object", "properties": { "result": result, "score": { "type": "integer", "minimum": 0, "maximum": 5 } }, "required": ["result", "score"] })),
         t("propose_move", "Propose moving a result's photos (with paired JPEGs and sidecars) into a folder. Files move on disk.", json!({
             "type": "object", "properties": { "result": result, "dest": { "type": "string", "description": "folder path. A relative path is INSIDE the open folder; for a folder beside the open folder (a peer of it) give the full path, built from the shoot path that list_folders returns" } }, "required": ["result", "dest"] })),
+        t("read_help", "Look something up in Cullinator's user manual: how to do a task, what a feature, screen, shortcut, setting or command does. Give `query` (a few words) to get matching sections, or `id` (from the contents list or a query hit) to read one section or a whole chapter. Read-only.", json!({
+            "type": "object", "properties": {
+                "query": { "type": "string", "description": "a few words, e.g. organize lanes" },
+                "id": { "type": "string", "description": "a section id such as 05-organize or 05-organize#lanes" }
+            } })),
         t("remember", "Save one short fact about how this user wants things done, after they told you or chose it. It is shown to them and they can delete it.", json!({
             "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] })),
     ]
@@ -374,6 +379,13 @@ fn run_inner(env: &Env, name: &str, a: &Value) -> Result<(String, String), Strin
             env.state.lock().unwrap().transcript.push(json!({ "role": "proposal", "turn": env.turn, "proposal": pv }));
             env.bus.emit(Event::AssistantProposal { turn: env.turn, proposal: pv });
             Ok(("Prepared a proposal".into(), json!({ "proposal": p.id, "status": "waiting for the user to press Apply" }).to_string()))
+        }
+        "read_help" => {
+            let query: Option<&str> = s(a, "query");
+            let id: Option<&str> = s(a, "id");
+            let text: String = crate::help::read(query, id)?;
+            let what: String = id.filter(|i| !i.trim().is_empty()).map(String::from).or_else(|| query.map(String::from)).unwrap_or_default();
+            Ok((format!("Looked up the manual: {what}"), text))
         }
         "remember" => {
             let text: &str = s(a, "text").ok_or("text is needed")?;

@@ -529,10 +529,12 @@ use std::collections::VecDeque;
 struct Scripted {
     replies: Mutex<VecDeque<Reply>>,
     seen: Mutex<Vec<String>>,
+    system: Mutex<String>,
 }
 
 impl Model for Scripted {
-    fn chat(&self, _system: &str, msgs: &[Msg], _tools: &[ToolDef]) -> anyhow::Result<Reply> {
+    fn chat(&self, system: &str, msgs: &[Msg], _tools: &[ToolDef]) -> anyhow::Result<Reply> {
+        *self.system.lock().unwrap() = system.to_string();
         let mut seen = self.seen.lock().unwrap();
         seen.clear();
         seen.extend(msgs.iter().filter_map(|m| if let Msg::Tool { content, .. } = m { Some(content.clone()) } else { None }));
@@ -545,7 +547,7 @@ fn call(name: &str, args: serde_json::Value) -> Call {
 }
 
 fn scripted(replies: Vec<Reply>) -> std::sync::Arc<Scripted> {
-    std::sync::Arc::new(Scripted { replies: Mutex::new(replies.into()), seen: Mutex::new(Vec::new()) })
+    std::sync::Arc::new(Scripted { replies: Mutex::new(replies.into()), seen: Mutex::new(Vec::new()), system: Mutex::new(String::new()) })
 }
 
 fn ask(core: &std::sync::Arc<Core>, text: &str) -> (u64, String) {
@@ -932,6 +934,33 @@ fn ask_on(core: &std::sync::Arc<Core>, text: &str, module: &str) -> (u64, String
 }
 
 #[test]
+fn assistant_reads_the_manual_and_its_prompt_carries_the_contents() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let section: String = "05-organize".to_string();
+    let model = scripted(vec![
+        Reply { text: String::new(), calls: vec![call("read_help", json!({ "id": section }))] },
+        Reply { text: "Read it.".into(), calls: vec![] },
+    ]);
+    core.set_model_for_tests(model.clone());
+    let (_turn, text, _events) = ask_on(&core, "how does Organize work?", "cull");
+    assert_eq!(text, "Read it.");
+    let want: String = cullinator_core::help::text(&section).unwrap().lines().nth(2).unwrap().to_string();
+    let seen: String = model.seen.lock().unwrap().join("\n");
+    assert!(seen.contains(want.trim()), "the tool result holds the manual's own text: {seen}");
+    let system: String = model.system.lock().unwrap().clone();
+    assert!(system.contains(&cullinator_core::help::contents()), "the prompt carries the contents even if the prompt file is overridden");
+    assert!(system.contains("read_help"));
+}
+
+#[test]
+fn latest_assistant_prompt_tells_the_model_to_read_the_manual() {
+    let (_g, _home) = isolated();
+    let p: String = cullinator_core::assistant::config::load_prompt("assistant", "latest").unwrap();
+    assert!(p.contains("read_help"), "{p}");
+}
+
+#[test]
 fn every_assistant_tool_answers_or_refuses_in_words() {
     let (_g, _home) = isolated();
     let (dir, core) = five_photo_shoot();
@@ -962,6 +991,9 @@ fn every_assistant_tool_answers_or_refuses_in_words() {
             call("propose_move", json!({ "result": "r3" })),
             call("remember", json!({ "text": "Files by season" })),
             call("remember", json!({})),
+            call("read_help", json!({ "query": "organize lanes" })),
+            call("read_help", json!({})),
+            call("read_help", json!({ "id": "no-such-page" })),
             call("nonsense", json!({})),
         ] },
         Reply { text: "Done.".into(), calls: vec![] },
@@ -971,7 +1003,7 @@ fn every_assistant_tool_answers_or_refuses_in_words() {
     assert_eq!(text, "Done.");
     let seen: String = model.seen.lock().unwrap().join("\n");
     for want in ["\"keep\":2", "folders_in_shoot", "\"total\":5", "\"total\":1", "no saved result", "no photo at nope.nef",
-        "\"total\":0", "compare needs at least two", "\"changed\":1", "mark must be keep", "dest is needed", "\"saved\":true", "text is needed", "no tool named nonsense"] {
+        "\"total\":0", "compare needs at least two", "\"changed\":1", "mark must be keep", "dest is needed", "\"saved\":true", "text is needed", "no tool named nonsense", "05-organize", "give a query or an id", "no help page named no-such-page"] {
         assert!(seen.contains(want), "missing {want:?} in\n{seen}");
     }
     assert!(seen.contains("not_yet_recognised") || seen.contains("content searches find nothing"), "a content search says recognition is not done: {seen}");
