@@ -1552,3 +1552,17 @@ fn a_small_dng_preview_that_is_big_enough_is_not_decoded_again() {
     core.image("view", id, Some(512)).unwrap();
     assert_eq!(cullinator_core::decode::requests_made(), before, "the 800 px preview covers a 512 px view");
 }
+
+#[test]
+fn help_requests_work_without_a_folder() {
+    let (_guard, _home) = isolated();
+    let core: Arc<Core> = Core::new();
+    let idx: Value = core.handle(Request::HelpIndex).unwrap();
+    assert!(idx["video_url"].as_str().unwrap().starts_with("https://"));
+    assert_eq!(idx["panes"]["compare"], "03-culling#compare");
+    let page: Value = core.handle(Request::HelpPage { id: "03-culling#compare".into() }).unwrap();
+    assert!(page["html"].as_str().unwrap().contains("Compare"));
+    let hits: Value = core.handle(Request::HelpSearch { query: "superimpose".into() }).unwrap();
+    assert!(!hits.as_array().unwrap().is_empty());
+    assert!(core.handle(Request::HelpPage { id: "nope".into() }).is_err());
+}

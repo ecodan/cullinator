@@ -13,6 +13,7 @@ pub mod decode;
 pub mod exif;
 pub(crate) mod helper_io;
 pub mod formats;
+pub mod help;
 pub mod imaging;
 pub mod import;
 pub mod organize;

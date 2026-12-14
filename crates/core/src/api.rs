@@ -20,6 +20,11 @@ pub enum Request {
     /// Re-read the open folder from disk (new files, finished copies).
     Rescan,
     Status,
+    /// The manual, compiled in: chapter list, pane topics and the overview video address.
+    HelpIndex,
+    /// One manual page by id (`03-culling` or `03-culling#compare`).
+    HelpPage { id: String },
+    HelpSearch { query: String },
     List,
     Query {
         #[serde(default)]
@@ -223,6 +228,9 @@ impl Core {
                 self.open(&root)
             }
             Request::Status => self.status(),
+            Request::HelpIndex => Ok(crate::help::index()),
+            Request::HelpPage { id } => crate::help::page(&id),
+            Request::HelpSearch { query } => Ok(json!(crate::help::search(&query))),
             Request::List => Ok(json!({ "items": self.need_shoot()?.items() })),
             Request::Query { filter, sort } => {
                 let (ids, counts) = self.need_shoot()?.query(&filter, &sort);
