@@ -47,6 +47,7 @@ Ollama runs a model on your own Mac, so nothing leaves the computer and there is
 | Propose star scores | A proposal |
 | Propose moving photos to a folder (with paired JPEGs and sidecars) | A proposal |
 | On the Organize screen, set the lanes and rules | Puts them on the screen only; you review the plan and run it yourself |
+| Answer questions about Cullinator itself (how to do something, what a feature or shortcut does) by looking them up in this manual; if the manual has nothing on it, it says so | Reads only |
 | Remember a short fact about how you like things done | Shown to you; you can delete it |
 
 ## What it cannot do
@@ -80,6 +81,8 @@ Only the Assistant's proposals need Apply. Screen-only changes such as filtering
 With Anthropic or OpenAI, each message sends to that provider: **your messages and photo details** (file names, capture times, camera settings, marks, scores, folder names, and what was recognised in the photos on this Mac). **The photos themselves are never sent.** The panel says so under the message box, naming the model.
 
 The key and the conversation stay on your computer except for what is sent to the provider as part of a request. The conversation is not saved between sessions; **New chat** starts afresh.
+
+When you ask how Cullinator works, the Assistant reads this manual, which is part of the app and holds none of your photo details; the pages it reads become part of the conversation sent to the provider.
 
 With **Ollama**, nothing leaves your Mac.
 
