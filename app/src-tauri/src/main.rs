@@ -19,6 +19,16 @@ fn pick_folder(app: tauri::AppHandle) -> Option<String> {
     app.dialog().file().blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Opens an `https://` address in the default browser. Anything else is refused: the UI may be
+/// showing manual text or a plugin's, and must not be able to launch other things.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !cullinator_core::help::is_openable_url(&url) {
+        return Err("only https:// addresses can be opened".into());
+    }
+    std::process::Command::new("open").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Lets the UI report problems to the terminal the app was started from.
 #[tauri::command]
 fn ui_log(message: String) {
@@ -128,7 +138,7 @@ fn main() {
                 responder.respond(response);
             });
         })
-        .invoke_handler(tauri::generate_handler![api, pick_folder, ui_log])
+        .invoke_handler(tauri::generate_handler![api, pick_folder, open_url, ui_log])
         .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_focus();

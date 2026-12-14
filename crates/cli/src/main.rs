@@ -43,6 +43,9 @@ USAGE
       Copy photos and video from a card or folder into <folder>, renamed and verified.
       --dry-run prints what would happen and writes nothing. Existing files are never replaced
       unless --on-conflict overwrite. The source is only read. Exit code 1 if anything failed.
+  cull docs [<page>] [--search <words>] [--json]
+      Read the user manual: no page lists the chapters and their sections; a page id such as
+      03-culling or 03-culling#compare prints it; --search finds sections by words.
   cull serve [folder] [--port 4173] [--ui <dir>]
       Serve the web UI on http://127.0.0.1:<port> (this computer only).
 
@@ -59,7 +62,7 @@ struct Args {
 }
 
 /// Flags that take a value; everything else starting with `--` is a switch.
-const VALUE_FLAGS: [&str; 26] = ["--rotate", "--exposure", "--crop", "--angle", "--dumps-folder", "--about", "--status", "--min-score", "--sort", "--score", "--port", "--ui", "--to", "--also", "--pattern", "--subfolder", "--text", "--rules", "--root", "--dumps", "--on-conflict", "--shift", "--creator", "--rights", "--description", "--keyword"];
+const VALUE_FLAGS: [&str; 27] = ["--search", "--rotate", "--exposure", "--crop", "--angle", "--dumps-folder", "--about", "--status", "--min-score", "--sort", "--score", "--port", "--ui", "--to", "--also", "--pattern", "--subfolder", "--text", "--rules", "--root", "--dumps", "--on-conflict", "--shift", "--creator", "--rights", "--description", "--keyword"];
 
 fn parse(args: Vec<String>) -> Args {
     let mut out: Args = Args { positional: Vec::new(), flags: Vec::new() };
@@ -279,6 +282,39 @@ fn main() {
                 }
                 "add" => println!("remembered: {}", r["entry"]["text"].as_str().unwrap_or("")),
                 _ => println!("{}", if r["forgot"] == true { "forgotten" } else { "no such entry" }),
+            }
+        }
+        "docs" => {
+            let json_out: bool = args.has("--json");
+            if let Some(q) = args.value("--search") {
+                let hits: Vec<Value> = cullinator_core::help::search(q);
+                if json_out {
+                    println!("{}", json!(hits));
+                } else if hits.is_empty() {
+                    println!("nothing found for \"{q}\"");
+                } else {
+                    for h in &hits {
+                        println!("{}  {}  {}", h["id"].as_str().unwrap_or(""), h["title"].as_str().unwrap_or(""), h["snippet"].as_str().unwrap_or(""));
+                    }
+                }
+            } else if let Some(id) = args.positional.first() {
+                if json_out {
+                    println!("{}", cullinator_core::help::page(id).unwrap_or_else(|e| fail(&e)));
+                } else {
+                    println!("{}", cullinator_core::help::text(id).unwrap_or_else(|e| fail(&e)));
+                }
+            } else {
+                let idx: Value = cullinator_core::help::index();
+                if json_out {
+                    println!("{idx}");
+                } else {
+                    for ch in idx["chapters"].as_array().into_iter().flatten() {
+                        println!("{}  {}", ch["slug"].as_str().unwrap_or(""), ch["title"].as_str().unwrap_or(""));
+                        for sec in ch["sections"].as_array().into_iter().flatten() {
+                            println!("    {}  {}", sec["id"].as_str().unwrap_or(""), sec["title"].as_str().unwrap_or(""));
+                        }
+                    }
+                }
             }
         }
         "serve" => {

@@ -335,3 +335,20 @@ fn edit_command_rotates_and_shows() {
     assert!(!out.status.success() && text(&out).contains("--rotate"), "{}", text(&out));
     assert!(!cull(home.path(), &["edit", folder, "a.jpg"]).status.success(), "nothing to do is an error");
 }
+
+#[test]
+fn docs_lists_shows_and_searches() {
+    let home = tempfile::tempdir().unwrap();
+    let out = cull(home.path(), &["docs"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("03-culling#compare"), "{}", text(&out));
+    let out = cull(home.path(), &["docs", "03-culling#compare"]);
+    assert!(out.status.success() && text(&out).contains("Compare"), "{}", text(&out));
+    let out = cull(home.path(), &["docs", "--search", "superimpose"]);
+    assert!(out.status.success() && text(&out).contains("03-culling#superimpose"), "{}", text(&out));
+    let out = cull(home.path(), &["docs", "--search", "superimpose", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(!v.as_array().unwrap().is_empty());
+    let out = cull(home.path(), &["docs", "nope"]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+}

@@ -200,6 +200,24 @@ pub fn page(id: &str) -> Result<Value, String> {
         "prev": neighbour(pos.checked_sub(1).map(|i| &all[i])), "next": neighbour(all.get(pos + 1)) }))
 }
 
+/// Only a plain `https://host/...` address may be opened in the browser: no other scheme, no
+/// spaces or control characters that could smuggle in a second argument.
+pub fn is_openable_url(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let host: &str = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !host.is_empty() && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// A page as plain text (a chapter slug gives the whole chapter), for the command line.
+pub fn text(id: &str) -> Result<String, String> {
+    let all: &[Section] = sections();
+    let s: &Section = all.iter().find(|s| s.id == id).ok_or_else(|| format!("no help page named {id}"))?;
+    if id.contains('#') {
+        return Ok(format!("{}\n\n{}", s.title, s.text.trim()));
+    }
+    Ok(all.iter().filter(|x| x.chapter == s.chapter).map(|x| format!("{}\n\n{}", x.title, x.text.trim())).collect::<Vec<String>>().join("\n\n"))
+}
+
 /// Every word must appear; a word in the title outweighs any number of mentions in the body.
 pub fn search(query: &str) -> Vec<Value> {
     let mut words: Vec<String> = Vec::new();
@@ -301,6 +319,14 @@ mod tests {
         let started = std::time::Instant::now();
         let _ = search(&long);
         assert!(started.elapsed().as_secs() < 2);
+    }
+
+    #[test]
+    fn openable_urls() {
+        assert!(is_openable_url("https://youtu.be/1miKDW8XsaU"));
+        for bad in ["http://x.com", "file:///etc/passwd", "javascript:alert(1)", "https://", "https:// ", "https://a b", "https://a.com/\nx", "", "HTTPS://x.com ", "ftp://x.com", "//x.com"] {
+            assert!(!is_openable_url(bad), "{bad:?}");
+        }
     }
 
     #[test]
