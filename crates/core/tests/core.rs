@@ -1598,3 +1598,202 @@ fn help_requests_work_without_a_folder() {
     assert!(!hits.as_array().unwrap().is_empty());
     assert!(core.handle(Request::HelpPage { id: "nope".into() }).is_err());
 }
+
+// ---------- outside agents: the tool layer ----------
+
+use cullinator_core::agent;
+
+fn allow_agents(core: &Arc<Core>) {
+    let mut s: cullinator_core::settings::Settings = serde_json::from_value(core.handle(Request::GetSettings).unwrap()["settings"].clone()).unwrap();
+    s.agents_may_change = true;
+    core.handle(Request::SaveSettings { settings: s }).unwrap();
+}
+
+#[test]
+fn agent_tools_are_classed_and_described() {
+    let defs: Vec<agent::tools::ToolDef> = agent::tools::defs();
+    let find = |n: &str| defs.iter().find(|d| d.name == n).unwrap_or_else(|| panic!("no tool {n}"));
+    for read in ["get_status", "get_scope", "list_photos", "get_photo", "read_help", "organize_plan", "organize_try", "organize_templates", "organize_status", "import_sources", "import_scan", "import_plan", "import_status"] {
+        assert!(!find(read).changes, "{read} only reads");
+    }
+    for change in ["open_folder", "set_marks", "set_stars", "organize_set_rules", "organize_run", "organize_cancel", "import_run", "import_cancel"] {
+        assert!(find(change).changes, "{change} changes things");
+    }
+    assert!(defs.iter().all(|d| !d.description.is_empty() && d.schema["type"] == "object"));
+    assert!(defs.iter().all(|d| d.name != "organize_delete"));
+}
+
+#[test]
+fn an_agent_can_look_but_not_change_until_the_switch_is_on() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let listed: Value = agent::tools::call(&core, "list_photos", &json!({})).unwrap();
+    assert_eq!(listed["total"], 5);
+    assert_eq!(listed["photos"].as_array().unwrap().len(), 5);
+    let refused: String = agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef"], "mark": "keep" })).unwrap_err();
+    assert!(refused.contains("Let outside agents change things"), "{refused}");
+    assert_eq!(by_name(&items(&core), "p0.nef")["mark"], "none");
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef", "p1.nef"], "mark": "keep" })).unwrap();
+    agent::tools::call(&core, "set_stars", &json!({ "paths": ["p0.nef"], "stars": 4 })).unwrap();
+    let all: Vec<Value> = items(&core);
+    assert_eq!(by_name(&all, "p0.nef")["mark"], "keep");
+    assert_eq!(by_name(&all, "p0.nef")["score"], 4);
+    assert_eq!(by_name(&all, "p1.nef")["score"], 0);
+    let one: Value = agent::tools::call(&core, "get_photo", &json!({ "path": "p0.nef" })).unwrap();
+    assert_eq!((one["mark"].as_str(), one["stars"].as_u64()), (Some("keep"), Some(4)));
+}
+
+#[test]
+fn the_photos_in_scope_are_what_the_grid_last_asked_for() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p2.nef", "p3.nef"], "mark": "dump" })).unwrap();
+    let everything: Value = agent::tools::call(&core, "get_scope", &json!({})).unwrap();
+    assert_eq!(everything["photos_in_scope"], 5);
+    core.handle(Request::Query { filter: Filter { status: "dump".into(), ..Filter::default() }, sort: Sort::default() }).unwrap();
+    let scope: Value = agent::tools::call(&core, "get_scope", &json!({})).unwrap();
+    assert_eq!(scope["filter"]["status"], "dump");
+    assert_eq!(scope["photos_in_scope"], 2);
+    let listed: Value = agent::tools::call(&core, "list_photos", &json!({})).unwrap();
+    assert_eq!(listed["total"], 2);
+    // An explicit filter overrides the scope for one call.
+    let others: Value = agent::tools::call(&core, "list_photos", &json!({ "filter": { "status": "unmarked" } })).unwrap();
+    assert_eq!(others["total"], 3);
+}
+
+#[test]
+fn photo_lists_are_paged_and_honest_about_what_is_left() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let page: Value = agent::tools::call(&core, "list_photos", &json!({ "limit": 2, "offset": 3 })).unwrap();
+    assert_eq!(page["photos"].as_array().unwrap().len(), 2);
+    assert_eq!(page["total"], 5);
+    assert_eq!(page["more"], 0);
+    let first: Value = agent::tools::call(&core, "list_photos", &json!({ "limit": 2 })).unwrap();
+    assert_eq!(first["more"], 3);
+}
+
+#[test]
+fn bad_tool_input_is_answered_in_words() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    allow_agents(&core);
+    assert!(agent::tools::call(&core, "nonesuch", &json!({})).unwrap_err().contains("no tool named"));
+    assert!(agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef"], "mark": "great" })).unwrap_err().contains("mark"));
+    assert!(agent::tools::call(&core, "set_marks", &json!({ "paths": ["missing.nef"], "mark": "keep" })).unwrap_err().contains("missing.nef"));
+    assert!(agent::tools::call(&core, "set_marks", &json!({ "mark": "keep" })).unwrap_err().contains("paths"));
+    assert!(agent::tools::call(&core, "set_stars", &json!({ "paths": ["p0.nef"], "stars": 9 })).unwrap_err().contains("0 to 5"));
+    assert!(agent::tools::call(&core, "get_photo", &json!({ "path": "missing.nef" })).unwrap_err().contains("missing.nef"));
+}
+
+fn wait_organized(core: &Arc<Core>) -> Value {
+    let start: Instant = Instant::now();
+    loop {
+        let s: Value = agent::tools::call(core, "organize_status", &json!({})).unwrap();
+        if s["running"] == false {
+            return s["last"].clone();
+        }
+        assert!(start.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn an_agent_sets_up_tries_and_runs_a_filing_plan_and_dumps_go_to_the_trash() {
+    let (_g, home) = isolated();
+    std::env::set_var("CULLINATOR_TRASH_DIR", home.path().join("trash"));
+    let (dir, core) = five_photo_shoot();
+    let kept = tempfile::tempdir().unwrap();
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef", "p1.nef"], "mark": "keep" })).unwrap();
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p2.nef"], "mark": "dump" })).unwrap();
+    let rules: Value = json!({ "name": "agent", "lanes": {
+        "keep": { "action": "folder", "folder": kept.path().to_str().unwrap() },
+        "dump": { "action": "trash" }, "skip": { "action": "leave" }, "unmarked": { "action": "leave" } } });
+    let events = core.subscribe();
+    agent::tools::call(&core, "organize_set_rules", &json!({ "rules": rules })).unwrap();
+    let shown: bool = std::iter::from_fn(|| events.try_recv().ok()).any(|e| matches!(e, cullinator_core::Event::OrganizeRules { .. }));
+    assert!(shown, "the Organize screen is told to show the rules");
+    let tried: Value = agent::tools::call(&core, "organize_try", &json!({ "rules": rules, "captured": "2025-01-01T10:00:00", "stars": 0, "ext": "nef" })).unwrap();
+    assert!(tried["problems"].as_array().unwrap().is_empty(), "{tried}");
+    let plan: Value = agent::tools::call(&core, "organize_plan", &json!({ "rules": rules })).unwrap();
+    assert_eq!((plan["to_file"].as_u64(), plan["dumps"].as_u64()), (Some(2), Some(1)), "{plan}");
+    assert!(dir.path().join("p0.nef").exists(), "a plan writes nothing");
+    // A count that is not the plan's is refused.
+    let wrong: String = agent::tools::call(&core, "organize_run", &json!({ "rules": rules, "to_file": 1, "dumps": 1 })).unwrap_err();
+    assert!(wrong.contains("changed"), "{wrong}");
+    agent::tools::call(&core, "organize_run", &json!({ "rules": rules, "to_file": 2, "dumps": 1 })).unwrap();
+    let out: Value = wait_organized(&core);
+    std::env::remove_var("CULLINATOR_TRASH_DIR");
+    assert_eq!((out["moved"].as_u64(), out["trashed"].as_u64()), (Some(2), Some(1)), "{out}");
+    assert!(kept.path().join("p0.nef").exists() && kept.path().join("p1.nef").exists());
+    assert!(!dir.path().join("p2.nef").exists() && home.path().join("trash/p2.nef").exists());
+    assert!(dir.path().join("p3.nef").exists());
+}
+
+#[test]
+fn an_agent_can_never_delete_for_good_or_overwrite() {
+    let (_g, _home) = isolated();
+    let (dir, core) = five_photo_shoot();
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef"], "mark": "dump" })).unwrap();
+    let rules: Value = json!({ "lanes": { "dump": { "action": "delete" } } });
+    for tool in ["organize_set_rules", "organize_run"] {
+        let refused: String = agent::tools::call(&core, tool, &json!({ "rules": rules, "to_file": 0, "dumps": 1 })).unwrap_err();
+        assert!(refused.contains("Deleting for good"), "{tool}: {refused}");
+    }
+    // The older shape: dumps follow the options.
+    let old: String = agent::tools::call(&core, "organize_run", &json!({ "rules": {}, "options": { "dumps": "permanent" }, "to_file": 0, "dumps": 1 })).unwrap_err();
+    assert!(old.contains("Deleting for good"), "{old}");
+    assert!(dir.path().join("p0.nef").exists());
+    let dest = tempfile::tempdir().unwrap();
+    let overwrite: String = agent::tools::call(&core, "import_run", &json!({ "options": { "dest": dest.path(), "on_conflict": "overwrite" } })).unwrap_err();
+    assert!(overwrite.contains("Overwriting"), "{overwrite}");
+    // Turning the switch off again closes every changing tool.
+    let mut s: cullinator_core::settings::Settings = serde_json::from_value(core.handle(Request::GetSettings).unwrap()["settings"].clone()).unwrap();
+    s.agents_may_change = false;
+    core.handle(Request::SaveSettings { settings: s }).unwrap();
+    assert!(agent::tools::call(&core, "organize_run", &json!({ "rules": rules, "to_file": 0, "dumps": 0 })).unwrap_err().contains("switched off"));
+}
+
+fn wait_import(core: &Arc<Core>) -> Value {
+    let start: Instant = Instant::now();
+    loop {
+        let s: Value = agent::tools::call(core, "import_status", &json!({})).unwrap();
+        if s["scanning"] == false && s["running"] == false && !(s["summary"].is_null() && s["last"].is_null()) {
+            return s;
+        }
+        assert!(start.elapsed() < Duration::from_secs(30), "{s}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn an_agent_drives_an_import_with_renaming_and_the_source_is_never_touched() {
+    let (_g, _home) = isolated();
+    let core: Arc<Core> = Core::new();
+    allow_agents(&core);
+    let card = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    let jpeg: Vec<u8> = make_jpeg(64, 48);
+    for (n, when) in [("IMG_0001.NEF", "2025:09:03 10:00:00"), ("IMG_0002.NEF", "2025:09:03 10:00:05")] {
+        put(&card.path().join("DCIM/100NIKON").join(n), &make_raw(&jpeg, 1, when));
+    }
+    agent::tools::call(&core, "import_scan", &json!({ "source": card.path() })).unwrap();
+    let scanned: Value = wait_import(&core);
+    assert!(!scanned["summary"].is_null(), "{scanned}");
+    let options: Value = json!({ "dest": dest.path(), "pattern": "{date}-{seq}", "subfolder": "{year}" });
+    let plan: Value = agent::tools::call(&core, "import_plan", &json!({ "options": options })).unwrap();
+    assert!(plan.to_string().contains("2025"), "{plan}");
+    assert!(std::fs::read_dir(dest.path()).unwrap().next().is_none(), "a plan writes nothing");
+    agent::tools::call(&core, "import_run", &json!({ "options": options })).unwrap();
+    let done: Value = wait_import(&core);
+    assert!(!done["last"].is_null(), "{done}");
+    let copied: Vec<PathBuf> = walk(dest.path());
+    assert_eq!(copied.iter().filter(|p| p.extension().map(|e| e == "nef" || e == "NEF").unwrap_or(false)).count(), 2, "{copied:?}");
+    assert!(copied.iter().all(|p| !p.to_string_lossy().contains("IMG_000")), "renamed by the pattern: {copied:?}");
+    assert!(card.path().join("DCIM/100NIKON/IMG_0001.NEF").exists());
+}
+

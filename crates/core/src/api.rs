@@ -131,11 +131,13 @@ pub struct Core {
     organize: Arc<crate::organize::Jobs>,
     /// A stand-in model (tests); when set, no provider is contacted.
     model_override: std::sync::Mutex<Option<Arc<dyn Model>>>,
+    /// The filter of the most recent `query`: what the grid shows, so outside agents can ask for "the photos in scope".
+    scope: std::sync::Mutex<Filter>,
 }
 
 impl Core {
     pub fn new() -> Arc<Core> {
-        Arc::new(Core { shoot: RwLock::new(None), settings: RwLock::new(Settings::load()), bus: EventBus::default(), assist: Arc::new(Assistant::default()), import: Arc::new(crate::import::Jobs::default()), organize: Arc::new(crate::organize::Jobs::default()), model_override: std::sync::Mutex::new(None) })
+        Arc::new(Core { shoot: RwLock::new(None), settings: RwLock::new(Settings::load()), bus: EventBus::default(), assist: Arc::new(Assistant::default()), import: Arc::new(crate::import::Jobs::default()), organize: Arc::new(crate::organize::Jobs::default()), model_override: std::sync::Mutex::new(None), scope: std::sync::Mutex::new(Filter::default()) })
     }
 
     #[doc(hidden)]
@@ -163,6 +165,34 @@ impl Core {
         let system: String = session::system_prompt(&prompt, &shoot);
         let recent: Vec<String> = self.settings.read().unwrap().recent_folders.clone();
         Ok(Deps { shoot, bus: self.bus.clone(), model, system, recent_folders: recent })
+    }
+
+    /// The filter the grid last asked for (everything until a folder has been queried).
+    pub fn scope(&self) -> Filter {
+        self.scope.lock().unwrap().clone()
+    }
+
+    /// Whether outside agents may change things (the person's Settings switch).
+    pub fn agents_may_change(&self) -> bool {
+        self.settings.read().unwrap().agents_may_change
+    }
+
+    /// The command that starts the person's outside agent, empty when none is set.
+    pub fn outside_agent(&self) -> String {
+        self.settings.read().unwrap().outside_agent.trim().to_string()
+    }
+
+    pub(crate) fn announce(&self, event: Event) {
+        self.bus.emit(event);
+    }
+
+    /// Keep the rules being worked on, as the Organize screen does when it asks for a plan.
+    pub(crate) fn keep_organize_draft(&self, rules: &crate::organize::rules::RuleSet) {
+        let mut s = self.settings.write().unwrap();
+        if s.organize_draft != *rules {
+            s.organize_draft = rules.clone();
+            let _ = s.save();
+        }
     }
 
     pub fn subscribe(&self) -> Receiver<Event> {
@@ -233,6 +263,7 @@ impl Core {
             Request::HelpSearch { query } => Ok(json!(crate::help::search(&query))),
             Request::List => Ok(json!({ "items": self.need_shoot()?.items() })),
             Request::Query { filter, sort } => {
+                *self.scope.lock().unwrap() = filter.clone();
                 let (ids, counts) = self.need_shoot()?.query(&filter, &sort);
                 Ok(json!({ "ids": ids, "counts": counts }))
             }
