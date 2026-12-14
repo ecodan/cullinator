@@ -1,5 +1,5 @@
 // Startup: settings, language, theme, built-in modules, plugins, then the Cull screen.
-import { call, onEvent, pluginUrl, log } from './core/backend.js';
+import { call, onEvent, pluginUrl, log, openUrl } from './core/backend.js';
 import { loadLocale, setDateStyle, t } from './core/i18n.js';
 import { applyAppearance } from './core/theme.js';
 import { installKeyHandler, setOverrides, registerAction } from './core/actions.js';
@@ -7,6 +7,7 @@ import { registerModule, registerEditor, registerAutomation, listModules } from 
 import { flowOf, openingView } from './core/flow.js';
 import { state, on, loadSettings, refreshStatus, refreshItems, handleCoreEvent, applyMark, setFilter, saveSettings } from './core/store.js';
 import { initShell, showModule, toast, activeModule } from './core/shell.js';
+import { configureHelp } from './core/help.js';
 import { configureTour, startTourIfNew, maybeCullHint } from './core/tour.js';
 import { h } from './core/dom.js';
 import { registerImport } from './modules/import/index.js';
@@ -86,6 +87,7 @@ async function start() {
     state.view = openingView(flowOf(state.settings), state.order.length > 0);
   }
   showModule('cull');
+  configureHelp({ call, openUrl, toast, context: () => ({ module: activeModule(), view: state.view }) });
   configureTour({
     showModule, activeModule, toast, save: saveSettings, settings: () => state.settings,
     folderOpen: () => !!state.status.open, photosShown: () => state.order.length > 0,

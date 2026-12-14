@@ -10,6 +10,7 @@ import { openMenu, isMenuOpen } from './popover.js';
 import { state, on, emit, saveSettings, openFolder } from './store.js';
 import { call, pickFolder } from './backend.js';
 import { mountAssistant } from '../modules/assistant/panel.js';
+import { openHelp } from './help.js';
 import { flowOf, pinnedKey, pinnedDefault, libraryModeOf } from './flow.js';
 
 const el = (id) => document.getElementById(id);
@@ -54,6 +55,10 @@ function renderRail() {
     h('button', {
       class: 'railbtn', type: 'button', 'data-tray-toggle': '', 'aria-pressed': String(trayOpen()), title: t('assistant.toggle_hint'), onclick: toggleTray,
     }, icon('sparkle', { size: 19 }), h('span', null, t('assistant.title'))),
+    h('button', {
+      class: 'railbtn', type: 'button', 'data-help-open': '', onclick: () => openHelp(),
+      title: keysFor('help.open')[0] ? `${t('help.rail')} (${formatCombo(keysFor('help.open')[0])})` : t('help.rail'),
+    }, icon('help', { size: 19 }), h('span', null, t('help.rail'))),
     ...mods.filter((m) => m.align === 'end').map(railButton),
   );
 }
