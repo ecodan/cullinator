@@ -4,7 +4,7 @@ import { t, formatNumber } from '../../core/i18n.js';
 import { registerModule } from '../../core/registry.js';
 import { registerAction, setContext, keysFor, onActionsChanged } from '../../core/actions.js';
 import { icon } from '../../core/icons.js';
-import { formatCombo, keycap } from '../../core/ui.js';
+import { formatCombo, keycap, helpButton } from '../../core/ui.js';
 import { statusHints, pickKey } from './status.js';
 import { openMenu } from '../../core/popover.js';
 import { flowOf, startView, escapeTarget, pinnedDefault } from '../../core/flow.js';
@@ -109,7 +109,7 @@ function mount(host) {
   function drawToolbar() {
     clear(host.toolbar);
     clear(host.toolbarEnd);
-    if (!state.status.open) return;
+    if (!state.status.open) { host.toolbarEnd.append(helpButton('cull')); return; }
     const viewBtn = (v, label, action, ic) => h('button', {
       class: 'btn', type: 'button', 'aria-pressed': String(state.view === v), title: t(label) + keyLabel(action), onclick: () => setView(v),
     }, icon(ic, { size: 15 }), h('span', { class: 'label' }, t(label)));
@@ -123,7 +123,7 @@ function mount(host) {
       class: 'btn flowbtn', type: 'button', 'data-tour': 'flow', 'aria-haspopup': 'menu', title: t('cull.flow'), 'aria-label': `${t('cull.flow')}: ${t(`flow.${flow}`)}`,
       onclick: () => openMenu(flowBtn, ['grid', 'darkroom'].map((f) => ({ label: t(`flow.${f}`), checked: f === flow, run: () => chooseFlow(f) })), { label: t('cull.flow') }),
     }, icon(flow === 'darkroom' ? 'film' : 'grid', { size: 15 }), h('span', { class: 'label' }, t(`flow.${flow}`)), icon('chevron', { size: 12 }));
-    host.toolbarEnd.append(flowBtn);
+    host.toolbarEnd.append(flowBtn, helpButton({ compare: 'compare', super: 'superimpose' }[state.view] || 'cull'));
   }
 
   async function chooseFlow(flow) {

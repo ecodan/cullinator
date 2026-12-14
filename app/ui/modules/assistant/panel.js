@@ -1,4 +1,5 @@
 // The Assistant tab: chat, proposal cards with one Apply per turn, and first-run setup.
+import { helpButton } from '../../core/ui.js';
 import { getContext } from '../../core/actions.js';
 import { h, clear } from '../../core/dom.js';
 import { t } from '../../core/i18n.js';
@@ -186,7 +187,7 @@ function setupForm(root) {
 export function mountAssistant(root) {
   const draw = () => {
     clear(root);
-    root.append(h('h2', { class: 'visually-hidden' }, t('assistant.title')));
+    root.append(h('h2', { class: 'visually-hidden' }, t('assistant.title')), h('div', { class: 'assistant-help' }, helpButton('assistant')));
     if (!state.status.open) { root.append(h('p', { class: 'muted' }, t('status.no_folder'))); return; }
     if (!chat.status) { loadStatus().then(draw); return; }
     if (!chat.status.configured || chat.adding) {

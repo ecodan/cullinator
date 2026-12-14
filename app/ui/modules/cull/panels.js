@@ -4,7 +4,7 @@ import { t, formatCaptured, formatBytes, formatNumber } from '../../core/i18n.js
 import { state, on, setFilter, mark, score, targetIds, cursorItem } from '../../core/store.js';
 import { listAutomations, listEditors, onRegistryChanged } from '../../core/registry.js';
 import { keysFor, runAction } from '../../core/actions.js';
-import { disclosure, stars, formatCombo } from '../../core/ui.js';
+import { disclosure, stars, formatCombo, helpButton } from '../../core/ui.js';
 import { icon } from '../../core/icons.js';
 import { activeFilters, chipText } from '../../core/filters.js';
 
@@ -255,6 +255,7 @@ export function renderDetails(container) {
     } else {
       body.push(h('div', { class: 'placeholder-box' }, t('details.edits_later')));
     }
+    body.unshift(h('div', { class: 'insp-help' }, helpButton('edits')));
     container.append(h('div', { class: 'insp-sec' }, disclosure({ id: 'inspector.edits', focusKey: 'insp.disc.edits', title: t('inspector.edits'), open: false }, body)));
     restore();
   }

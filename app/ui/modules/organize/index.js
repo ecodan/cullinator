@@ -2,6 +2,7 @@
 // with its photos: move to a folder, file by rules under a folder, Trash, delete, or leave.
 // The core decides everything (plan, moves); this screen shows each lane, the plan it gives, and
 // asks for one confirmation before anything moves. The Assistant can set the lanes up.
+import { helpButton } from '../../core/ui.js';
 import { h, clear } from '../../core/dom.js';
 import { t, formatBytes, formatNumber } from '../../core/i18n.js';
 import { registerModule } from '../../core/registry.js';
@@ -92,6 +93,7 @@ function mount(host) {
   }
   const page = h('div', { class: 'page organize' });
   host.main.append(page);
+  host.toolbarEnd.append(helpButton('organize'));
   let planTimer = null;
 
   const options = () => ({ on_conflict: org.conflict, text: org.text });

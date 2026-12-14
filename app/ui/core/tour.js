@@ -30,6 +30,9 @@ export function tourSteps({ folderOpen }) {
     { id: 'organize', target: '[data-module="organize"]', title: t('tour.organize.title'), body: t('tour.organize.body') },
   ];
   if (!folderOpen) steps.push({ id: 'start', target: '[data-tour="start"]', title: t('tour.start.title'), body: t('tour.start.body') });
+  // The last step says where the manual is, whichever step that is.
+  const last = steps[steps.length - 1];
+  last.body = `${last.body} ${t('tour.help')}`;
   return steps;
 }
 

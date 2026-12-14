@@ -443,6 +443,10 @@ button.livechip { border: none; cursor: pointer; font: inherit; font-size: 0.82e
 .help-hit { display: block; width: 100%; text-align: left; padding: 9px 10px; margin-bottom: 6px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
 .help-hit:hover { border-color: var(--accent); }
 
+.helpbtn { width: 26px; height: 26px; padding: 0; border-radius: var(--radius-pill); border: 1px solid var(--line-strong); background: transparent; color: var(--muted); font-weight: 600; cursor: pointer; }
+.helpbtn:hover { color: var(--text); border-color: var(--accent); }
+.insp-help, .assistant-help { display: flex; justify-content: flex-end; padding: 2px 0 6px; }
+
 /* coach marks (first-run tour) */
 .coach { position: fixed; inset: 0; z-index: 90; }
 .coach-ring { position: fixed; border-radius: var(--radius-lg); box-shadow: 0 0 0 2px var(--coach-ring), 0 0 0 9999px var(--coach-scrim); pointer-events: none; }

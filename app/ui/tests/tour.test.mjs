@@ -49,3 +49,14 @@ test('hintRows keeps the star number on each score entry, so a rebound key still
   const rebound = row(hintRows(keys({ 'score.1': ['Q'], 'score.2': ['W'] })), 'score').keys;
   assert.deepEqual(rebound.filter((k) => k.n).map((k) => [k.combo, k.n]), [['Q', 1], ['W', 2], ['3', 3], ['4', 4], ['5', 5]]);
 });
+
+test('the last tour step ends with the Help line, with or without a folder open', async () => {
+  const { t } = await import('../core/i18n.js');
+  const { readFileSync } = await import('node:fs');
+  const en = JSON.parse(readFileSync(new URL('../locales/en.json', import.meta.url), 'utf8'));
+  assert.match(en['tour.help'], /Help/);
+  for (const folderOpen of [false, true]) {
+    const steps = tourSteps({ folderOpen });
+    assert.ok(String(steps[steps.length - 1].body).endsWith(t('tour.help')), `folderOpen=${folderOpen}`);
+  }
+});

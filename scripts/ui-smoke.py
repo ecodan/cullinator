@@ -242,6 +242,84 @@ def run(page: Page, url: str, shots: Path | None) -> None:
         expect(view_of(page) != "", "Cull came back without its layout switch")
     check("rail: Import and Organize render, Cull comes back", screens)
 
+    # Help: the manual as an overlay.
+    def help_title() -> str:
+        page.wait_for_selector(".help-win", timeout=4000)
+        page.wait_for_function("document.querySelector('#help-title') && document.querySelector('#help-title').textContent !== 'Help'", timeout=4000)
+        return page.inner_text("#help-title")
+
+    def help_follows_screen() -> None:
+        page.locator("#rail .railbtn", has_text="Cull").first.click()
+        page.wait_for_selector(".seg", timeout=4000)
+        press(page, "g")
+        page.wait_for_selector(".tile", timeout=4000)
+        page.locator(".tile").first.click()
+        press(page, "Shift+?")
+        expect(help_title() == "3. Culling", help_title())
+        press(page, "Escape")
+        press(page, "c")
+        press(page, "Shift+?")
+        expect(help_title() == "Compare", help_title())
+        press(page, "Escape")
+        press(page, "g")
+    check("help: ? opens Help on the current screen's section", help_follows_screen)
+
+    def help_pane_buttons() -> None:
+        for label, title in (("Import", "2. Import"), ("Organize", "5. Organize")):
+            page.locator("#rail .railbtn", has_text=label).first.click()
+            page.wait_for_timeout(300)
+            page.locator("[data-help-pane]").first.click()
+            expect(help_title() == title, f"{label}: {help_title()}")
+            press(page, "Escape")
+        page.locator("#rail .railbtn", has_text="Cull").first.click()
+        page.wait_for_selector(".seg", timeout=4000)
+    check("help: a pane ? opens its chapter", help_pane_buttons)
+
+    def help_search_and_link() -> None:
+        press(page, "Shift+?")
+        help_title()
+        page.fill(".help-search", "sidecar")
+        page.wait_for_selector(".help-hit", timeout=4000)
+        expect(page.locator(".help-hit").count() >= 3, "search found too little")
+        page.locator(".help-ch", has_text="3. Culling").first.click()
+        page.wait_for_selector(".help-body a[href^='help:']", timeout=4000)
+        before = page.inner_text("#help-title")
+        page.locator(".help-body a[href^='help:']").first.click()
+        page.wait_for_function("(b) => document.querySelector('#help-title').textContent !== b", arg=before, timeout=4000)
+        press(page, "Escape")
+    check("help: search finds a phrase and a link navigates", help_search_and_link)
+
+    def help_escape_restores_focus() -> None:
+        page.locator("#rail [data-help-open]").focus()
+        press(page, "Enter")
+        page.wait_for_selector(".help-win", timeout=4000)
+        press(page, "Escape")
+        expect(page.locator(".help").count() == 0, "Help stayed open")
+        expect(page.evaluate("document.activeElement && document.activeElement.hasAttribute('data-help-open')"), "focus did not return to the Help button")
+    check("help: Esc closes and focus returns", help_escape_restores_focus)
+
+    def question_mark_in_text_field() -> None:
+        page.locator("#rail .railbtn", has_text="Settings").first.click()
+        page.wait_for_timeout(300)
+        box = page.locator("#main input[type=search], #main input[type=text]").first
+        box.click()
+        page.keyboard.type("?")
+        expect(page.locator(".help").count() == 0, "? in a text box opened Help")
+        expect(box.input_value() == "?", box.input_value())
+        page.locator("#rail .railbtn", has_text="Cull").first.click()
+        page.wait_for_selector(".seg", timeout=4000)
+    check("help: ? typed in a text box does not open Help", question_mark_in_text_field)
+
+    def help_both_themes() -> None:
+        for theme in ("dark", "light"):
+            page.evaluate(f"document.documentElement.dataset.theme = '{theme}'")
+            press(page, "Shift+?")
+            help_title()
+            expect(page.evaluate("getComputedStyle(document.querySelector('.help-win')).backgroundColor") != "rgba(0, 0, 0, 0)", f"{theme}: transparent window")
+            shot(f"help-{theme}")
+            press(page, "Escape")
+    check("help: readable in both themes", help_both_themes)
+
     check("no console or page errors", lambda: expect(not errors, "; ".join(errors[:3])))
 
 

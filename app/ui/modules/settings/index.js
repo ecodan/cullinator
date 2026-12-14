@@ -1,4 +1,5 @@
 // Settings: keyboard, appearance and language, files and safety, plugins.
+import { helpButton } from '../../core/ui.js';
 import { h, clear } from '../../core/dom.js';
 import { t, formatBytes } from '../../core/i18n.js';
 import { registerModule } from '../../core/registry.js';
@@ -11,6 +12,7 @@ import { resetTour } from '../../core/tour.js';
 function mount(host) {
   const page = h('div', { class: 'page' });
   host.main.append(page);
+  host.toolbarEnd.append(helpButton('settings'));
   let search = '';
   let listening = null; // { id, index }
 

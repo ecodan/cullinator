@@ -29,6 +29,10 @@ The folder is read including all its sub-folders. A raw file and a JPEG or HEIF 
 
 A card is only ever a source for **Import**. Cull your photos after importing them to a folder on disk.
 
+## Getting help
+
+This manual is built into the app. Press **?** (or click **Help** at the bottom of the rail) to open it on the page for the screen you are on; the small **?** at the top right of each screen does the same for that screen. Type in the search box to find a phrase, or follow the chapter list on the left. **Esc** closes Help. There is also a short narrated overview video: the **Watch the 90-second overview** button in Help opens it in your browser. From Terminal, `cull docs` reads the same manual (see [chapter 9](09-command-line.md)).
+
 ## Words used in this manual
 
 - **Shoot**: the folder of photos you have open.
@@ -63,7 +67,7 @@ If you upgraded from an earlier version you are not shown them unless you ask.
 +----------------------------------------------------------------+
 ```
 
-- **Rail** (far left): the three stages, **Import**, **Cull** and **Organize** (**Cmd+1**, **Cmd+2**, **Cmd+3**), then **Library** (in Cull only; **B**), **Assistant** (**Cmd+J**) and **Settings** (**Cmd+,**). Hover a button to see its key, where it has one.
+- **Rail** (far left): the three stages, **Import**, **Cull** and **Organize** (**Cmd+1**, **Cmd+2**, **Cmd+3**), then **Library** (in Cull only; **B**), **Assistant** (**Cmd+J**), **Help** (**?**) and **Settings** (**Cmd+,**). Hover a button to see its key, where it has one.
 - **Top bar**: the **shoot switcher** at the left (the open folder; click it for recent folders and **Open folder…**), and in Cull the **view switch** (Grid, Single, Compare, Superimpose) and the **flow menu** (Grid flow or Darkroom flow; see [chapter 3](03-culling.md)).
 - **Scope bar** (Cull): the filters in force and how many photos are shown, with the view's own controls at the right.
 - **Library** (Cull): the folder list and filters. It floats over the photos or is pinned beside them. Press **B**. Its rail button shows a small number when filters are in force.

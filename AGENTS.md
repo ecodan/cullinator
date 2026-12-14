@@ -159,6 +159,15 @@ The core owns all state and file access; front ends hold only a view.
 - Edits live in the `edits` table. Image URLs carry `&e=<edit_version>`.
 - UI: `modules/cull/edits.js` and `crop.js`. CLI: `cull edit`.
 
+**Help** (`crates/core/src/help.rs`, `app/ui/core/help.js`)
+- The user manual is compiled into the core with `include_str!` (`CHAPTERS`), split at headings
+  into sections and rendered once. Raw HTML is escaped and only `help:` and `https://` links
+  survive. Requests: `help_index`, `help_page`, `help_search`; the CLI has `cull docs`.
+- Keep the chapter file names (they are the page ids) and the headings the "?" buttons point at
+  (`PANE_TOPICS` in `help.rs`); `manual_integrity` fails if a pane target or an internal link
+  stops resolving. A new chapter file must be added to `CHAPTERS`.
+- The overlay holds no text of its own: all of it is the manual. Pane buttons use `helpButton(key)`.
+
 **Local recognition** (`analysis.rs`)
 - An embedded Swift helper (`helper/vision.swift`) runs Apple Vision on cached thumbnails.
 - Results live in the `analysis` table. They power "Contains" in the UI and `cull list --about`.

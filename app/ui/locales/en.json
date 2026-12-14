@@ -671,5 +671,7 @@
   "help.chapters": "Chapters",
   "help.load_failed": "Help could not be loaded: {error}",
   "action.help.open": "Open Help",
-  "action.help.close": "Close Help"
+  "action.help.close": "Close Help",
+  "help.pane": "Help for this screen",
+  "tour.help": "Stuck later? The Help button on the left, or the ? key, opens the manual."
 }
