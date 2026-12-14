@@ -31,6 +31,9 @@ if [ -z "$base" ]; then
   fi
 fi
 
+# Always diff from the merge base, so what the base branch gained since the branch point
+# counts neither for nor against this branch.
+base="$(git merge-base "$base" HEAD)"
 changed="$(git diff --name-only "$base" HEAD)"
 code=()
 docs=0

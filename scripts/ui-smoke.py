@@ -320,6 +320,29 @@ def run(page: Page, url: str, shots: Path | None) -> None:
             press(page, "Escape")
     check("help: readable in both themes", help_both_themes)
 
+    def help_review_fixes() -> None:
+        # One overlay however fast Help is asked for (the index load must not race).
+        page.evaluate("() => { const b = document.querySelector('[data-help-open]'); b.click(); b.click(); b.click(); }")
+        page.wait_for_selector(".help-win", timeout=4000)
+        page.wait_for_timeout(500)
+        expect(page.locator(".help").count() == 1, f"{page.locator('.help').count()} Help overlays")
+        # Toasts stay above Help and are not made inert by it.
+        z = page.evaluate("[+getComputedStyle(document.querySelector('#toasts')).zIndex, +getComputedStyle(document.querySelector('.help')).zIndex, document.querySelector('#toasts').inert]")
+        expect(z[0] > z[1] and z[2] is False, f"toasts z={z[0]} help z={z[1]} inert={z[2]}")
+        # The video button reports success when the browser opened the tab.
+        with page.expect_popup(timeout=4000):
+            page.locator(".help-video").click()
+        page.wait_for_timeout(300)
+        expect(page.locator("#toasts .toast.error, #toasts [class*=error]").count() == 0, "a failure toast appeared though the tab opened")
+        press(page, "Escape")
+        # ? while a menu is open does nothing (the menu keeps its keys).
+        page.locator(".flowbtn").click()
+        page.wait_for_selector("[role=menu]", timeout=4000)
+        press(page, "Shift+?")
+        expect(page.locator(".help").count() == 0, "Help opened over an open menu")
+        press(page, "Escape")
+    check("help: one overlay, toasts visible, video opens a tab, ? ignored over a menu", help_review_fixes)
+
     # Docs: the shortcuts chapter must list every key the app registers by default.
     # Actions that are deliberately not in the chapter go here, each with its reason.
     UNDOCUMENTED = {

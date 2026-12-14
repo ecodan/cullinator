@@ -7,6 +7,7 @@ import { t } from './i18n.js';
 import { icon } from './icons.js';
 import { registerAction, setModal } from './actions.js';
 import { isCoachOpen } from './coach.js';
+import { isMenuOpen } from './popover.js';
 
 let env = {
   call: async () => { throw new Error('help is not configured'); },
@@ -40,9 +41,10 @@ export function routeLink(href) {
 }
 
 let indexCache = null;
+let indexPromise = null;
 async function loadIndex() {
-  if (!indexCache) indexCache = await env.call('help_index');
-  return indexCache;
+  if (!indexPromise) indexPromise = env.call('help_index').then((i) => { indexCache = i; return i; }, (e) => { indexPromise = null; throw e; });
+  return indexPromise;
 }
 
 function build(index, opener) {
@@ -139,8 +141,9 @@ export async function openHelp(target) {
   if (session) { if (target) await show(resolve(target)); return; }
   let index;
   try { index = await loadIndex(); } catch (e) { env.toast(t('help.load_failed', { error: e.message }), 'error'); return; }
+  if (session) { if (target) await show(resolve(target)); return; } // another call finished first
   const ui = build(index, document.activeElement);
-  const inerted = [...document.body.children].filter((n) => !n.inert);
+  const inerted = [...document.body.children].filter((n) => !n.inert && n.id !== 'toasts');
   const removeGate = setModal(isHelpOpen);
   session = { ui, page: null, inerted, removeGate };
   ui.search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => runSearch(ui, ui.search.value), 150); });
@@ -170,7 +173,7 @@ export function closeHelp() {
 
 registerAction({
   id: 'help.open', title: 'action.help.open', group: 'actions.group.general', keys: ['Shift+?'],
-  scope: 'global', when: () => !isHelpOpen() && !isCoachOpen(), run: () => { openHelp(); },
+  scope: 'global', when: () => !isHelpOpen() && !isCoachOpen() && !isMenuOpen(), run: () => { openHelp(); },
 });
 // Escape layers like every other overlay; the menu, Library and tour pop-up can't be open with it.
 registerAction({

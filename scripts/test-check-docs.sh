@@ -54,4 +54,10 @@ expect "a docs-only change passes" 0 "" bash "$CHECK" base
 cd "$T/e" && echo three > README.txt && git commit -qam "readme"
 expect "a non-user-facing change passes" 0 "" bash "$CHECK" base
 
+# The base ref moved on after the branch point: main gained a docs change the branch lacks.
+new_repo "$T/f"; git branch -q main 2>/dev/null || git branch -M main
+git checkout -q -b feature; echo two > app/ui/modules/cull/index.js; git commit -qam "ui change"
+git checkout -q main; echo two > docs/manual/01-a.md; git commit -qam "docs on main"; git checkout -q feature
+expect "docs added to main after the branch point do not excuse the branch" 1 "app/ui/modules/cull/index.js" bash "$CHECK" main
+
 exit $FAILED

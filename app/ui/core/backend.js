@@ -89,7 +89,11 @@ export async function openUrl(url) {
       await tauri.core.invoke('open_url', { url });
       return true;
     }
-    return window.open(url, '_blank', 'noopener') !== null;
+    // `noopener` would make open() return null even on success, so sever the opener by hand.
+    const w = window.open(url, '_blank');
+    if (!w) return false;
+    w.opener = null;
+    return true;
   } catch {
     return false;
   }
