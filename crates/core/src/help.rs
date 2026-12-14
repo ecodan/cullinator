@@ -287,6 +287,54 @@ pub fn search(query: &str) -> Vec<Value> {
         .collect()
 }
 
+/// Most characters one `read` returns: a whole chapter would crowd out the conversation.
+const READ_LIMIT: usize = 8000;
+const READ_CUT_NOTE: &str = "[cut] Ask for one section by id to read the rest.";
+/// Hits a query returns to the Assistant; it can narrow the query or read one.
+const READ_HITS: usize = 5;
+
+/// The manual's table of contents for the Assistant's prompt: chapter and section ids and titles
+/// only. It is built from the compiled-in manual so it cannot drift from it.
+pub fn contents() -> String {
+    let mut out: String = String::new();
+    for (slug, _) in CHAPTERS.iter() {
+        out += &format!("- {slug}: {}\n", chapter_title(slug));
+        for s in sections().iter().filter(|s| s.chapter == *slug && s.level > 1) {
+            out += &format!("    {}: {}\n", s.id, s.title);
+        }
+    }
+    out
+}
+
+/// Cuts `s` to `READ_LIMIT` characters (never inside one) and says so.
+fn cut(s: &str) -> String {
+    match s.char_indices().nth(READ_LIMIT) {
+        Some((at, _)) => format!("{}\n{READ_CUT_NOTE}", &s[..at]),
+        None => s.to_string(),
+    }
+}
+
+/// What the Assistant's `read_help` tool returns: hits for a query, or one page as plain text.
+pub fn read(query: Option<&str>, id: Option<&str>) -> Result<String, String> {
+    let id: &str = id.map(str::trim).unwrap_or("");
+    let query: &str = query.map(str::trim).unwrap_or("");
+    if !id.is_empty() {
+        return text(id).map(|t| cut(&t));
+    }
+    if query.is_empty() {
+        return Err("give a query or an id".into());
+    }
+    let hits: Vec<Value> = search(query).into_iter().take(READ_HITS).collect();
+    if hits.is_empty() {
+        return Ok(format!("No manual page matches \"{query}\". Try fewer or different words."));
+    }
+    Ok(hits
+        .iter()
+        .map(|h| format!("{} — {}: {}", h["id"].as_str().unwrap_or(""), h["title"].as_str().unwrap_or(""), h["snippet"].as_str().unwrap_or("")))
+        .collect::<Vec<String>>()
+        .join("\n"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -303,6 +351,66 @@ mod tests {
         let secs: Vec<Section> = split_chapter("x", "# X\n\nlead\n\n## Same\n\na\n\n## Same\n\nb\n\n### Same\n\nc\n");
         let ids: Vec<&str> = secs.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, vec!["x", "x#same", "x#same-1", "x#same-2"]);
+    }
+
+    #[test]
+    fn contents_lists_every_chapter_and_section_ids_but_no_body() {
+        let c: String = contents();
+        for (slug, _) in CHAPTERS.iter() {
+            assert!(c.contains(slug), "missing chapter {slug}");
+        }
+        let sec: &Section = sections().iter().find(|s| s.id.contains('#') && s.text.trim().lines().count() > 1).unwrap();
+        assert!(c.contains(&sec.id), "missing section id {}", sec.id);
+        let body_line: &str = sec.text.trim().lines().find(|l| l.trim().len() > 40).unwrap().trim();
+        assert!(!c.contains(body_line), "body text leaked into contents");
+    }
+
+    #[test]
+    fn read_by_query_returns_titled_hits() {
+        let r: String = read(Some("organize lanes"), None).unwrap();
+        assert!(r.contains("05-organize"), "{r}");
+        assert!(r.lines().count() <= 5, "{r}");
+    }
+
+    #[test]
+    fn read_with_no_hits_says_so() {
+        let r: String = read(Some("zzzqqqxxx"), None).unwrap();
+        assert!(r.contains("No manual page matches"), "{r}");
+    }
+
+    #[test]
+    fn read_by_id_returns_section_text() {
+        let id: &str = "05-organize";
+        let r: String = read(None, Some(id)).unwrap();
+        assert!(r.contains(text(id).unwrap().lines().nth(2).unwrap()), "{r}");
+    }
+
+    #[test]
+    fn read_unknown_id_is_an_error() {
+        assert_eq!(read(None, Some("nope#x")).unwrap_err(), "no help page named nope#x");
+    }
+
+    #[test]
+    fn read_needs_query_or_id() {
+        assert_eq!(read(None, None).unwrap_err(), "give a query or an id");
+        assert_eq!(read(Some("  "), Some("")).unwrap_err(), "give a query or an id");
+    }
+
+    #[test]
+    fn read_cuts_a_long_chapter_on_a_char_boundary() {
+        let longest: &str = CHAPTERS.iter().map(|(s, _)| *s).max_by_key(|s| text(s).unwrap().chars().count()).unwrap();
+        assert!(text(longest).unwrap().chars().count() > READ_LIMIT, "no chapter is long enough to test the cut");
+        let r: String = read(None, Some(longest)).unwrap();
+        assert!(r.ends_with(READ_CUT_NOTE), "{}", &r[r.len().saturating_sub(80)..]);
+        assert!(r.chars().count() <= READ_LIMIT + READ_CUT_NOTE.chars().count() + 2);
+    }
+
+    #[test]
+    fn cut_never_splits_a_multibyte_char() {
+        let s: String = "é".repeat(READ_LIMIT + 10);
+        let c: String = cut(&s);
+        assert!(c.ends_with(READ_CUT_NOTE));
+        assert_eq!(c.chars().filter(|x| *x == 'é').count(), READ_LIMIT);
     }
 
     #[test]
