@@ -8,6 +8,8 @@ You do not need it. Everything it does you can do by hand.
 
 ## Opening it
 
+Type in the box at the bottom: **Enter** sends, **Shift+Enter** starts a new line.
+
 Press **Cmd+J**, or click **Assistant** on the left rail. It is available on every screen, and it knows which screen you are on, what is selected and which filters are on, so "these", "this one" and "the rest" work.
 
 ## Setting it up
@@ -19,15 +21,15 @@ The first time, the panel shows **Set up the Assistant**:
 3. Check the **Model**. The suggested starting values are `claude-haiku-5-5` for Anthropic and `gpt-4.1` for OpenAI; you can type any model name your account has. For Ollama, type the model name exactly as Ollama lists it.
 4. Click **Save**.
 
-The key is stored on this computer only, in a private file (`agents.json` in the support folder, readable only by you), and is never shown again. If you already saved a key for a provider, leave the key field empty to reuse it.
+The key is stored on this computer only, in a private file (`agents.json` in `~/Library/Application Support/cullinator/`, readable only by you), and is never shown again. If you already saved a key for a provider, leave the key field empty to reuse it.
 
 Once set up, a **Model** menu at the bottom of the panel switches between configured models, and **Add a model...** adds another. A model without a saved key is marked "(no key)".
 
 ### Anthropic and OpenAI
 
-You need your own account and API key from the provider. **Using the Assistant with these providers is billed by the provider to you.** Cullinator does not charge anything and does not add to the cost, but each message you send is a paid request. Conversations are short and mostly text, so costs are small, but they are your responsibility.
+You need your own account and an **API key** from the provider's developer console (Anthropic: console.anthropic.com; OpenAI: platform.openai.com). A login to a chat subscription such as Claude or ChatGPT is not an API key and will not work here. **Using the Assistant with these providers is billed by the provider to you.** Cullinator does not charge anything and does not add to the cost, but each message you send is a paid request. Conversations are short and mostly text, so costs are small, but they are your responsibility.
 
-Instead of pasting a key you can point `agents.json` at an environment variable. The built-in defaults read `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` if they are set (the `cull` command line also uses these).
+Instead of pasting a key you can point `agents.json` at an environment variable. If `ANTHROPIC_API_KEY` is already set when Cullinator starts, the Assistant counts as set up and the setup screen may never appear. The built-in defaults read `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` if they are set (the `cull` command line also uses these).
 
 ### Ollama (local, free)
 
@@ -38,7 +40,7 @@ Ollama runs a model on your own Mac, so nothing leaves the computer and there is
 | It can... | How |
 |---|---|
 | Find photos by mark, score, camera, file type, folder, name, capture date or time range, and by **what is in them** (the same on-Mac Contains search) | Reads only; runs at once |
-| Summarise the folder: counts by mark, camera, day and folder | Reads only |
+| Summarise the folder: counts by mark, camera, day and folder, and list the folders | Reads only |
 | Change what you see: set the filter, open a photo, compare two to four photos | Applied at once |
 | Hide or unhide photos | Applied at once, with **Undo** |
 | Propose marks (Keep, Dump, Skip, none) for a group of photos | A proposal: you press **Apply** |
@@ -54,7 +56,7 @@ Ollama runs a model on your own Mac, so nothing leaves the computer and there is
 - It cannot delete anything. On Organize it can choose Trash, a folder, rules or leave, but never **Delete for good**.
 - It cannot import, run Organize, or edit photos.
 - It cannot change marks, scores or move files without your Apply.
-- It stops after a fixed number of steps per message, and you can press **Stop** at any time.
+- It stops after 8 steps (tool rounds) per message and says "that took too many steps; try a simpler request". You can press **Stop** at any time.
 
 ## Proposals: nothing changes until you press Apply
 
@@ -67,6 +69,9 @@ When the Assistant wants to change marks, scores or move files, it shows a card:
 The model has no way to apply a proposal itself. Only your click does.
 
 Moves follow the same rules as Organize: a photo moves whole or not at all (raw, paired JPEG and every sidecar), nothing is ever overwritten (a name clash stops that photo and is reported), a move across disks is copied, read back and compared before the original goes, and every move is logged so Undo can put it back. A relative destination means inside the open folder; to put photos in a folder beside the open one, give the full path.
+
+- **Undo** for a hide works only in the same turn it was made.
+- Proposals you have not applied are cancelled when the folder is refreshed.
 
 Only the Assistant's proposals need Apply. Screen-only changes such as filtering or hiding happen at once and can be undone.
 
@@ -82,13 +87,15 @@ Check your provider's own terms for how it handles what you send.
 
 ## Memory
 
-When a request could mean two things (for example, does "get rid of" mean dump or hide?), the Assistant may ask once and offer to remember your answer. A remembered fact appears in the chat as "Remembered: ..." with **Forget**.
+When a request could mean two things (for example, does "get rid of" mean dump or hide?), the Assistant may ask once and offer to remember your answer. Each fact is kept short (up to 300 characters). A remembered fact appears in the chat as "Remembered: ..." with **Forget**.
 
 - Every remembered fact is listed in **Settings → Assistant → What it remembers**, each with **Forget**.
 - Memory only steers how requests are understood. It never grants permission: changes still need your Apply.
 - From the command line: `cull assistant memory list`, `cull assistant memory add "..."`, `cull assistant memory forget <id>`.
 
 ## Advanced: agents.json and prompts
+
+Most people never need this section; the setup screen above is enough.
 
 `agents.json` is in `~/Library/Application Support/cullinator/`. It has the same shape as a standard "models and agents" config:
 
@@ -130,6 +137,6 @@ cull apply ~/Pictures/Working 1
 
 `cull ask` prints the reply and numbered proposals; nothing changes until you run `cull apply <folder> <number>` for the one you have read.
 
-## Not yet verified
+## Try it with care
 
-The Assistant has been tested with scripted model answers, a local Ollama model, and a real Anthropic model from the command line. OpenAI has not been tried with a real key, and the in-app panel has seen less real-model use than `cull ask`.
+The Assistant has been tested with scripted model answers, a local Ollama model, and a real Anthropic model from the command line. OpenAI has not been tried with a real key, and the in-app panel has seen less real-model use than `cull ask`. Check what it proposes before you press **Apply**.

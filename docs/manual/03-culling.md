@@ -14,12 +14,12 @@ Files that are still being copied into the folder show as "Still copying…" and
 
 ## Flows
 
-Cull has two flows, which set how a shoot opens and where **Esc** goes. Choose one with the flow button at the right of the top bar (it shows **Grid flow** or **Darkroom flow**), or set it in **Settings → Culling** with **Cull opens in**. Your choice is remembered.
+Cull has two flows, which set how a shoot opens and where **Esc** goes. (The views the flows mention, Grid, Single, Compare and Superimpose, are described under [The four views](#the-four-views); in short, **Single** is one photo shown large.) Choose one with the flow button at the right of the top bar (it shows **Grid flow** or **Darkroom flow**), or set it in **Settings → Culling** with **Cull opens in**. Your choice is remembered.
 
 - **Grid flow** starts on the grid, the contact sheet. **G** goes to the grid from any view, **Esc** steps back to it from Single, Compare or Superimpose, and the Library is pinned beside the photos.
 - **Darkroom flow** opens a shoot in Single, with the filmstrip and the edit panel, and the Library floats over the photo when you ask for it. **Esc** from Compare or Superimpose steps back to Single, and **Esc** from Single goes to the grid. **G** still goes straight to the grid.
 
-Both flows have the same four views and the same keys. Switching flow does not change your marks, filters or photos.
+Both flows have the same four views and the same keys. Switching flow does not change your marks, filters or photos. Choosing a flow from the flow button takes effect at once: choosing Darkroom flow while you are on the grid jumps to Single.
 
 ## The Library
 
@@ -35,11 +35,11 @@ Choose a view with the four buttons at the top (Grid, Single, Compare, Superimpo
 | View | Use it to | How to enter |
 |---|---|---|
 | **Grid** | See many photos at once. Choose tile size with **Size**; choose the **Sort** (Capture time, File name, Score) and **Ascending** or **Descending**. | **G** from Single, Compare or Superimpose; **Esc** also steps back (see Flows) |
-| **Single** | Look at one photo large, with a filmstrip of neighbours. | **Enter** or **Space** on a photo, or double-click it |
-| **Compare** | Put two to four photos side by side with linked zoom and pan. | **C** |
-| **Superimpose** | Overlay two photos and flip between them or blend them. | **O** |
+| **Single** | Look at one photo large, with a filmstrip of neighbours. | **Enter** or **Space** on a photo, or double-click it. **Enter** or **Space** again goes back to the grid. |
+| **Compare** | Put two to four photos side by side with linked zoom and pan. | **C** (press **C** again to return to the grid) |
+| **Superimpose** | Overlay two photos and flip between them or blend them. | **O** (press **O** again to return to the grid) |
 
-Each tile in the grid shows the file name and, for a scored photo, a star and the score. A marked photo carries a **Keep**, **Dump** or **Skip** badge (dumped photos are dimmed), an **Edited** badge marks photos with quick edits, and a **LIVE** badge marks Live Photos. Hover a tile to see the file name and its type: **RAW**, **JPEG**, **HEIC**, **RAW+JPEG** or **RAW+HEIF** (a pair).
+Each tile in the grid shows the file name and, for a scored photo, a star and the score. A marked photo carries a **Keep**, **Dump** or **Skip** badge (dumped photos are dimmed), an **Edited** badge marks photos with quick edits, and a **LIVE** badge marks Live Photos. A file Cullinator cannot read shows "Cannot read this file" (the inspector gives the reason). In the grid the top bar shows "N selected" when you have selected several, and **Size** (small to large tiles) is remembered. Hover a tile to see the file name and its type: **RAW**, **JPEG**, **HEIC**, **RAW+JPEG** or **RAW+HEIF** (a pair).
 
 ### The photo controls
 
@@ -55,18 +55,20 @@ A Live Photo is a photo with a short movie of the same name beside it (`IMG_1234
 
 ### Choosing photos
 
-- Click a tile to move the cursor to it.
+- Click a tile to move the cursor to it. (**Esc** also closes the floating Library and any open menu.)
 - **Cmd+click** (or Ctrl+click) adds or removes a tile from the selection; **Shift+click** selects a range. **Cmd+A** selects everything shown.
-- Marks, scores and quick edits then apply to all selected photos.
+- In the grid, marks, scores and quick edits then apply to all selected photos. In Single, Compare and Superimpose they apply to the photo you are looking at (in Compare, the highlighted one).
 - Arrow keys, **Page Up/Down**, **Home** and **End** move around. Up and Down move by a row in the grid.
 
 ### Compare
 
-Select two or more photos in the grid (up to four are shown), then press **C**. If fewer than two are selected, the current photo and the next one are compared.
+Select two or more photos in the grid (up to four are shown), then press **C**. If fewer than two are selected, the current photo and the next one are compared, with the next one highlighted at first, so a mark you press goes to that neighbour, not to the photo you started on.
 
 - One photo is highlighted. The arrow keys change the photo in the highlighted pane. **F** switches which pane is highlighted. You can also click a pane, or click a filmstrip thumbnail to put that photo in the highlighted pane.
 - Zoom and pan are linked across the panes.
 - Marks and scores go to the highlighted photo.
+- Leaving Compare (with **C**, **G** or **Esc**) keeps just one photo selected. Moving between Compare and Superimpose keeps the same photos (Superimpose uses two).
+- The **Switch photo** button in the scope bar does the same as **F**: it changes which pane is highlighted. It is not the same as **Flip** in Superimpose, which swaps the two photos in one frame.
 - **Shift+Enter** (or the button "Keep this one, dump the others") keeps the highlighted photo and dumps the others shown. Handy for choosing the best of a burst.
 
 ### Superimpose
@@ -83,7 +85,7 @@ In Single, Compare and Superimpose:
 
 - **Fit** shows the whole photo. **100%** shows the photo at actual size (**Z** toggles between them; double-click also toggles).
 - Scroll or press **=** / **+** and **-** to zoom. Drag to pan when zoomed in.
-- 100% means 100% of the camera's embedded preview. Some cameras embed a smaller preview than the sensor's full resolution, so check focus on those cameras with that in mind (some Sony files embed only about 1.6 to 1.9 megapixels' worth).
+- **Check focus with care:** 100% means 100% of the camera's embedded preview, which on some cameras is smaller than the sensor's full resolution (some Sony files embed only about 1.6 to 1.9 megapixels' worth). A photo that looks soft at 100% here may be sharp in your editor.
 
 ## Marks and scores
 
@@ -97,8 +99,8 @@ Every photo has a **mark** and a **score**. They are separate.
 | (Unmarked) | **U** clears | No decision yet. |
 
 - Press a mark key again on a photo that already has that mark to clear it.
-- In Single view, marking a photo moves on to the next one, so you can go through a shoot with one hand on the keys.
-- **Score** 1 to 5 with **1** to **5** (**0** clears the score). The score is written to the photo's `.xmp` sidecar as a star rating (see [chapter 7](07-sidecars.md)).
+- In Single view, setting **Keep**, **Dump** or **Skip** moves on to the next photo, so you can go through a shoot with one hand on the keys. Clearing a mark or giving a score stays on the photo.
+- **Score** 1 to 5 with **1** to **5** (**0** clears the score). While **Write star ratings to .xmp sidecar files** is on (it is by default), the score is written to the photo's `.xmp` sidecar as a star rating (see [chapter 7](07-sidecars.md)).
 - The inspector in the right panel has the same buttons: under the photo's name and camera details, **Keep**, **Dump** and **Skip**, and five stars for the score. Clicking the active score clears it. Below them are two sections: **Info** (capture time, camera, lens, exposure, file, folder) and **Quick edits**. Info starts open and Quick edits closed, in either flow; open or close either by clicking its heading, and Cullinator remembers your choice. With several photos selected, the inspector shows how many and applies marks, scores and quick edits to all of them.
 - Marking changes nothing on disk beyond Cullinator's own state file. Dumped photos are not deleted until you run [Organize](05-organize.md).
 

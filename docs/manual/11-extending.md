@@ -20,7 +20,9 @@ The built-in screens use the same registration calls that plugins do.
 1. Put the plugin's folder in `~/Library/Application Support/cullinator/plugins/<id>/`. It contains a `plugin.json` and the JavaScript file it names.
 2. Open **Settings → Plugins**, tick the plugin, and click **Reload to apply plugin changes**.
 
-A plugin that fails to load shows a message naming it and the error.
+A plugin that fails to load shows a message naming it and the error. A plugin's id is its folder name; use only letters, digits, `-` and `_`, because folders named any other way are silently ignored. In `plugin.json`, `main` defaults to `main.js` and `name` to the folder name; `kinds` is only informational. The script must export `activate(api)` (it may be `async`); without it the plugin fails with "no activate(api) export".
+
+To debug a plugin, run `cull serve` and open the app in a browser: its developer console shows your `console.log` output and errors.
 
 ## The example plugin
 
@@ -55,9 +57,13 @@ export function activate(api) {
 
 The `api` object offers `registerModule`, `registerAction`, `registerEditor`, `registerAutomation`, `call` (core requests), `setMark`, `setScore`, `setFilter`, `refresh`, `state`, `on`, `toast`, `h` (build page elements) and `t` (translate text). The sample file shows a module as well.
 
+### Automations
+
+`registerAutomation` takes `id`, `title` and `run(ctx)`, and optionally `keys` (default key bindings, used on the Cull screen only). `ctx` has `ids` (the selected photos), `items` (those photos' details), `all` (every photo shown) and `order` (their order).
+
 ### Module options
 
-`registerModule` takes `id`, `title`, `order` and `mount(host)`, plus these optional settings:
+`registerModule` takes `id`, `title`, `order` and `mount(host)`. `host` has the places to draw into: `left`, `main`, `details`, `status`, `toolbar`, `toolbarEnd` and `scope`. `mount` may return a function that is called to clean up when the module is closed. There are also these optional settings:
 
 | Option | What it does |
 |---|---|
@@ -81,4 +87,4 @@ api.registerAction({
 });
 ```
 
-Plugins cannot use the Assistant, API keys or file-moving requests.
+A plugin runs inside the app with the app's full power: it can use the same requests as the command line, including moving and deleting files and talking to the Assistant. Only install plugins you trust.

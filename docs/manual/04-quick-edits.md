@@ -9,10 +9,10 @@ They are deliberately simple. There are no layers, masks, curves, sharpening or 
 | Edit | Range | Notes |
 |---|---|---|
 | **Rotate** left or right | 90 degree steps | Added on top of the camera's own orientation. |
-| **Straighten** | -45 to +45 degrees | Rotates about the centre; the picture is cropped to the largest upright rectangle that fits. |
+| **Straighten** | -45 to +45 degrees | Rotates about the centre; the picture is trimmed to the largest upright rectangle that fits, so no empty corner shows. |
 | **Crop** | Any rectangle | Free, or fixed proportions: **Free**, **Original**, **Square 1:1**, **4:5**, **3:2**, **16:9**; **Portrait ⇄ landscape** swaps orientation. |
-| **Exposure** | -4 to +4 EV, in steps of 0.05 | |
-| **Highlights** | -100 to +100 | |
+| **Exposure** | -4 to +4 EV, in steps of 0.05 | One EV is one stop of brightness: +1 doubles the light. |
+| **Highlights** | -100 to 0 (only pulls bright areas down) | |
 | **Shadows** | -100 to +100 | |
 | **Temperature** | -3000 to +3000 K from how the camera shot it | The panel shows the resulting kelvin value once the raw has been read. |
 | **Tint** | -150 to +150 from how the camera shot it | |
@@ -23,9 +23,9 @@ Edits are **non-destructive**. The photo file is never changed. The edits are ke
 
 Select a photo (the cursor in the grid, or the photo open in Single view), then use the **Quick edits** section of the inspector in the right panel (click its heading to open it if it is closed):
 
-- **↺ Left** and **Right ↻** rotate.
-- **Crop** enters crop mode (key **R**, Single view only).
-- Sliders for **Exposure**, **Highlights**, **Shadows**, **Temperature** and **Tint**. Drag to see the change live; double-click a slider to reset it.
+- **↺ Left** and **Right ↻** rotate (keys **[** and **]**).
+- **Crop** enters crop mode (key **R**, Single view only). The button is hidden while several photos are selected.
+- Sliders for **Exposure**, **Highlights**, **Shadows**, **Temperature** and **Tint**. Drag to see the change live; double-click a slider to set it back to 0. With several photos selected, dragging is relative but double-click sets 0 on all of them.
 - **Reset all** removes every edit from the photo.
 - **Copy edit** and **Paste edit** copy the edit of one photo onto others.
 
@@ -67,7 +67,9 @@ Cullinator's rendering is for judging, not a prediction of how your editor will 
 
 ## What reaches your editor
 
-When **Write star ratings to .xmp sidecar files** is on in Settings (it is on by default), these are written to the photo's `<name>.xmp`:
+In short: rotation, crop, straighten and exposure are handed on; highlights, shadows, temperature and tint are not, and stay in Cullinator.
+
+When **Write star ratings to .xmp sidecar files** is on in Settings (it is on by default), the handed-on edits are written to the photo's `.xmp` sidecar (named like the photo, for example `DSC_0042.xmp`):
 
 | Edit | Written as | Handed to editors |
 |---|---|---|
@@ -82,25 +84,25 @@ These are standard XMP fields, not anything specific to one editor.
 Rules Cullinator follows when writing:
 
 - It only writes or changes its own fields, and only when you changed them. Other settings already in the sidecar (for example from another editor) are left alone.
-- **Reset** removes only the fields Cullinator wrote.
+- **Reset** removes the crop, angle and exposure fields Cullinator wrote, and puts the orientation back to the camera's own value.
 - A sidecar that is not valid XMP is left untouched. The edit stays in Cullinator and the panel says it could not be handed on.
 - When a photo is first scanned and has no edit in Cullinator but its sidecar already holds an orientation, crop or angle, those are read in as its starting edit. Exposure from a sidecar is not read in. After that Cullinator uses its own record; changes you later make in another editor are not picked up.
 - If you turn sidecar writing off, edits stay only in Cullinator's state. Turning it on again does not back-fill; each photo is written at its next edit.
 
-**Not yet verified:** which editors honour which of these fields (orientation, crop region, straighten angle, exposure) when they read the sidecar, and whether they interpret the crop in the same frame Cullinator writes it in. Test with a copy of one photo before relying on it. Until this is settled, the crop is written in Cullinator's own frame.
+**Try it on a copy first.** It has not yet been checked which editors honour which of these fields (orientation, crop region, straighten angle, exposure) when they read the sidecar, and whether they interpret the crop in the same frame Cullinator writes it in. Test with a copy of one photo before relying on it. Until this is settled, the crop is written in Cullinator's own frame.
 
 ## Edits and Organize
 
-Highlights, shadows, temperature and tint, and your edit history, live only in the folder's state file. When Organize moves a photo out of the folder, those are lost along with its mark, exactly as marks are. **Undo the moves** brings them back. Orientation, crop, angle and exposure travel with the photo in its sidecar.
+Highlights, shadows, temperature and tint, and your edit history, live only in the folder's state file, so **when Organize moves a photo out of the folder, those are left behind** along with its mark, exactly as marks are. **Undo the moves** brings them back. Orientation, crop, angle and exposure travel with the photo in its sidecar.
 
 ## From the command line
 
 ```
-cull edit ~/Pictures/Working day1/DSC_0042.nef --rotate 90
-cull edit ~/Pictures/Working day1/DSC_0042.nef --exposure 0.7
-cull edit ~/Pictures/Working day1/DSC_0042.nef --crop 0.1,0.1,0.9,0.9 --angle -1.5
-cull edit ~/Pictures/Working day1/DSC_0042.nef --show
-cull edit ~/Pictures/Working day1/DSC_0042.nef --reset
+cull edit ~/Pictures/Working DSC_0042.nef --rotate 90
+cull edit ~/Pictures/Working DSC_0042.nef --exposure 0.7
+cull edit ~/Pictures/Working DSC_0042.nef --crop 0.1,0.1,0.9,0.9 --angle -1.5
+cull edit ~/Pictures/Working DSC_0042.nef --show
+cull edit ~/Pictures/Working DSC_0042.nef --reset
 ```
 
-The command line covers rotation, exposure, crop and straighten. See [chapter 9](09-command-line.md).
+The command line takes the folder, then the photo (a file name or path inside it). It covers rotation (`--rotate` accepts only 90, -90 or 180), exposure, crop and straighten. See [chapter 9](09-command-line.md).

@@ -63,7 +63,10 @@ pub fn heading_id(title: &str) -> String {
 
 /// A link target the app may show: another help page, or an `https://` address. Anything else
 /// (scripts, files, relative paths) is dropped and only its text remains.
-fn rewrite_link(dest: &str) -> Option<String> {
+fn rewrite_link(dest: &str, this_chapter: &str) -> Option<String> {
+    if let Some(anchor) = dest.strip_prefix('#') {
+        return (!anchor.is_empty()).then(|| format!("help:{this_chapter}#{anchor}"));
+    }
     if dest.starts_with("https://") {
         return Some(dest.to_string());
     }
@@ -105,7 +108,7 @@ fn split_chapter(slug: &str, md: &str) -> Vec<Section> {
     for e in Parser::new_ext(md, opts) {
         match e {
             Event::Html(t) | Event::InlineHtml(t) => events.push(Event::Text(t)),
-            Event::Start(Tag::Link { link_type, dest_url, title, id }) => match rewrite_link(&dest_url) {
+            Event::Start(Tag::Link { link_type, dest_url, title, id }) => match rewrite_link(&dest_url, slug) {
                 Some(d) => events.push(Event::Start(Tag::Link { link_type, dest_url: d.into(), title, id })),
                 None => dropping = true,
             },
@@ -293,6 +296,8 @@ mod tests {
         assert!(html.contains(r#"href="help:07-sidecars#sidecars-follow-the-photo""#), "{html}");
         assert!(html.contains(r#"href="help:07-sidecars""#), "{html}");
         assert!(html.contains(r#"href="https://youtu.be/x""#), "{html}");
+        let same: String = split_chapter("x", "# X\n\n[g](#compare)\n").remove(0).html;
+        assert!(same.contains(r#"href="help:x#compare""#), "{same}");
         for bad in ["javascript", "../x", "mailto"] {
             assert!(!html.contains(&format!("href=\"{bad}")), "{html}");
         }

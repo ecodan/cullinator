@@ -38,7 +38,7 @@ The three stages on the left rail follow a shoot from card to archive:
 
 ## Status of this manual
 
-This manual describes what the app and the `cull` command do today. A few things have not yet been checked against real equipment, and they are marked **not yet verified** where they come up:
+This manual describes what the app and the `cull` command do today. A few things have not yet been checked against real equipment, and the chapters say so where they come up:
 
 - Canon CR3 files (no sample file has been tested yet).
 - Which photo editors honour the quick-edit values and star ratings that Cullinator writes into `.xmp` files.

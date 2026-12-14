@@ -15,7 +15,7 @@ There is one lane for each mark. Each lane has exactly one action.
 | **Skip** | **Leave alone** |
 | **Unmarked** | **Leave alone** |
 
-The left panel lists the four lanes with a one-line summary of what each will do, and the number of photos in each ("In this folder"). Click a lane to see and change its action.
+The left panel lists the four lanes with a one-line summary of what each will do, and the number of photos in each. Click a lane to see and change its action.
 
 ### The five actions
 
@@ -26,6 +26,8 @@ The left panel lists the four lanes with a one-line summary of what each will do
 | **Move to the Trash** | The photos go to the macOS Trash and can be put back from there in Finder. |
 | **Delete for good** | The photos are removed from the disk and **cannot be brought back**. The screen warns: "Deleted photos do not go to the Trash and cannot be brought back." |
 | **Leave alone** | They stay where they are. |
+
+**Leave alone** (a lane action) means every photo in the lane stays put. The per-rule **leave in place** (below) is different: it keeps just the photos that rule matches where they are while other rules still file the rest.
 
 A lane's destination folder is never inside the open folder. Every file that shares a photo's name (its `.xmp` sidecar, other sidecars, a paired JPEG, a Live Photo's movie) travels with it.
 
@@ -41,7 +43,9 @@ For a lane set to **File into folders by rules**, you choose a folder (the base,
 
 A **group** is a rule that contains rules of its own. Its folder is put in front of the folders of the rules inside it. If nothing inside a group matches, the photo moves on to the next rule below the group.
 
-Use the up and down arrows to reorder, **Add a rule**, **Remove rule**, and **Remove all rules**. The Rules panel warns about mistakes in plain words ("can never be reached, because ... above it catches every photo", "unknown variable").
+The list editor on the screen edits a rule's **name**, its on/off switch, a **From/To** date range and the **folder pattern**. Conditions on camera, file type or stars, **all/any/not** combinations, **groups**, yearly ranges and **leave in place** can only be set with **Edit as JSON** (below) or by asking the Assistant.
+
+Use the up and down arrows to reorder, **Add a rule**, **Remove rule**, and **Remove all rules**. Mistakes show up in the **Plan** card in plain words (and **Review and organize…** stays off until they are fixed) ("can never be reached, because ... above it catches every photo", "unknown variable"). If you run a plan with an unknown `{variable}` anyway, it is simply left out of the folder name; the plan warns you first.
 
 ### Conditions
 
@@ -62,10 +66,10 @@ Use the up and down arrows to reorder, **Add a rule**, **Remove rule**, and **Re
 | `{date}` | The rule's start date, as YYYYMMDD. For a one-off date range, the start of the range; for a yearly range, that year plus the range's start (a spring rule from `03-21` gives `20250321`); otherwise the photo's own capture date. |
 | `{capture_date}` | The photo's own capture date, YYYYMMDD |
 | `{name}` | The rule's name |
-| `{cam}` | The camera's short code |
+| `{cam}` | The camera's short code, such as `nik` or `iph` (as in Import) |
 | `{text}` | Your own words, typed in the **Text for {text}** box |
 
-Folder patterns may use `/` to make nested folders, for example `{year}/{date} - {name}`. A photo with no capture time cannot be matched by a date rule and stays where it is (the plan counts them: "N photos have no capture time and stay here").
+A `/` inside a value (a rule's name, your `{text}`) becomes `-`, so values cannot create extra folders by accident. Folder patterns themselves may use `/` to make nested folders, for example `{year}/{date} - {name}`. A photo with no capture time cannot be matched by a date rule and stays where it is (the plan counts them: "N photos have no capture time and stay here").
 
 ### Starting points
 
@@ -160,7 +164,7 @@ The command line reads a "lanes" file. It is the same thing the screen builds:
 }
 ```
 
-Lane actions are `folder`, `rules`, `trash`, `delete` and `leave`. A `folder` or `rules` lane needs `"folder"`. A lane with `"action": "folder"` may use a bare name such as `"Rejects"` for a folder beside the open one. See [chapter 9](09-command-line.md) for `cull organize`.
+Lane actions are `folder`, `rules`, `trash`, `delete` and `leave`. A `folder` or `rules` lane needs `"folder"`. The command line also accepts an older plain rules file (an object with `root` and `rules`). A lane with `"action": "folder"` may use a bare name such as `"Rejects"` for a folder beside the open one. See [chapter 9](09-command-line.md) for `cull organize`.
 
 ## Saved setups
 
@@ -170,8 +174,9 @@ Your lane choices and rules last only for this session unless you save them. Und
 
 The **Plan** shows exactly what will happen, before anything does:
 
+- one lane at a time: the table shows only the lane selected in the left panel, and the counts cover every lane;
 - how many photos will be filed or moved, how many dumps go to the Trash or are deleted, how many stay,
-- a table of destination folders: **Folder**, **Rule**, **Photos**, **Size**, and the **First and last** capture times, with "folder exists" or "new folder",
+- a table of destination folders: **Folder**, **Rule**, **Photos**, **Size**, and the **From first to last** capture times (for the lane you are looking at), with "folder exists" or "new folder",
 - photos already in the destination with identical content ("nothing to copy, the copy here is removed once compared again"),
 - photos where a different file with the same name is in the way,
 - photos that match no rule, photos with no capture time, and rules that caught nothing,
