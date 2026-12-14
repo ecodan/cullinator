@@ -321,7 +321,7 @@ pub fn system_prompt(agent_prompt: &str, shoot: &Shoot) -> String {
             out += &format!("- {}\n", m.text);
         }
     }
-    out += &format!("\n\nThe manual (look things up with read_help; ids go in its `id`):\n{}", crate::help::contents());
+    out += &format!("\n\nThe manual (look things up with read_help; a section's id is its chapter's slug plus its anchor, e.g. 05-organize#four-lanes):\n{}", crate::help::contents());
     let items: Vec<Item> = shoot.items().into_iter().filter(|i| !i.gone).collect();
     let (done, total) = shoot.analysis_progress();
     out += &format!("\nThe open shoot has {} photos ({} hidden); {} of {} recognised on this Mac.", items.len(), items.iter().filter(|i| i.hidden).count(), done, total);

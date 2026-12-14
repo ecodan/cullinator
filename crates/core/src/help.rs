@@ -300,7 +300,8 @@ pub fn contents() -> String {
     for (slug, _) in CHAPTERS.iter() {
         out += &format!("- {slug}: {}\n", chapter_title(slug));
         for s in sections().iter().filter(|s| s.chapter == *slug && s.level > 1) {
-            out += &format!("    {}: {}\n", s.id, s.title);
+            // The id is the chapter's slug plus this anchor, so the slug is written once.
+            out += &format!("  #{}: {}\n", s.id.split_once('#').map_or("", |p| p.1), s.title);
         }
     }
     out
@@ -314,11 +315,25 @@ fn cut(s: &str) -> String {
     }
 }
 
+/// A chapter as its opening text and the ids of its sections. Whole chapters are long and the
+/// conversation keeps every tool result, so the model is steered to read one section at a time.
+fn chapter_overview(id: &str) -> Result<String, String> {
+    let lead: &Section = sections().iter().find(|s| s.id == id).ok_or_else(|| format!("no help page named {id}"))?;
+    let mut out: String = format!("{}\n\n{}\n\nSections (read one by its id):\n", lead.title, lead.text.trim());
+    for s in sections().iter().filter(|s| s.chapter == lead.chapter && s.level > 1) {
+        out += &format!("- {}: {}\n", s.id, s.title);
+    }
+    Ok(cut(&out))
+}
+
 /// What the Assistant's `read_help` tool returns: hits for a query, or one page as plain text.
 pub fn read(query: Option<&str>, id: Option<&str>) -> Result<String, String> {
     let id: &str = id.map(str::trim).unwrap_or("");
     let query: &str = query.map(str::trim).unwrap_or("");
     if !id.is_empty() {
+        if !id.contains('#') {
+            return chapter_overview(id);
+        }
         return text(id).map(|t| cut(&t));
     }
     if query.is_empty() {
@@ -354,15 +369,23 @@ mod tests {
     }
 
     #[test]
-    fn contents_lists_every_chapter_and_section_ids_but_no_body() {
+    fn contents_lists_every_chapter_and_section_anchors_but_no_body() {
         let c: String = contents();
         for (slug, _) in CHAPTERS.iter() {
-            assert!(c.contains(slug), "missing chapter {slug}");
+            assert!(c.contains(&format!("- {slug}: ")), "missing chapter {slug}");
         }
         let sec: &Section = sections().iter().find(|s| s.id.contains('#') && s.text.trim().lines().count() > 1).unwrap();
-        assert!(c.contains(&sec.id), "missing section id {}", sec.id);
+        let anchor: &str = sec.id.split_once('#').unwrap().1;
+        assert!(c.contains(&format!("#{anchor}: {}", sec.title)), "missing section {anchor}");
         let body_line: &str = sec.text.trim().lines().find(|l| l.trim().len() > 40).unwrap().trim();
         assert!(!c.contains(body_line), "body text leaked into contents");
+    }
+
+    #[test]
+    fn contents_is_compact() {
+        // It rides in every model call; each chapter slug is written once, not on every line.
+        let n: usize = contents().len();
+        assert!(n < 5000, "contents is {n} bytes");
     }
 
     #[test]
@@ -397,12 +420,24 @@ mod tests {
     }
 
     #[test]
-    fn read_cuts_a_long_chapter_on_a_char_boundary() {
-        let longest: &str = CHAPTERS.iter().map(|(s, _)| *s).max_by_key(|s| text(s).unwrap().chars().count()).unwrap();
-        assert!(text(longest).unwrap().chars().count() > READ_LIMIT, "no chapter is long enough to test the cut");
-        let r: String = read(None, Some(longest)).unwrap();
-        assert!(r.ends_with(READ_CUT_NOTE), "{}", &r[r.len().saturating_sub(80)..]);
-        assert!(r.chars().count() <= READ_LIMIT + READ_CUT_NOTE.chars().count() + 2);
+    fn reading_a_chapter_gives_its_lead_and_section_ids_not_the_whole_chapter() {
+        let r: String = read(None, Some("05-organize")).unwrap();
+        for sec in sections().iter().filter(|s| s.chapter == "05-organize" && s.level > 1) {
+            assert!(r.contains(&sec.id), "missing {}", sec.id);
+        }
+        assert!(r.chars().count() < READ_LIMIT, "a chapter read must stay small: it is kept in the conversation");
+    }
+
+    #[test]
+    fn read_tool_examples_name_real_pages() {
+        // The tool's own description is copied by models; its examples must resolve.
+        let def = crate::assistant::tools::defs().into_iter().find(|d| d.name == "read_help").unwrap();
+        let d: String = format!("{} {}", def.description, def.schema);
+        let ids: Vec<&str> = d.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '#')).filter(|w| w.len() > 3 && w.as_bytes()[0].is_ascii_digit() && w.contains('-')).collect();
+        assert!(!ids.is_empty(), "the description should show an example id");
+        for id in ids {
+            assert!(text(id).is_ok(), "example id {id} does not exist");
+        }
     }
 
     #[test]

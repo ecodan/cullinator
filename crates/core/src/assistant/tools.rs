@@ -73,8 +73,8 @@ pub fn defs() -> Vec<ToolDef> {
             "type": "object", "properties": { "result": result, "dest": { "type": "string", "description": "folder path. A relative path is INSIDE the open folder; for a folder beside the open folder (a peer of it) give the full path, built from the shoot path that list_folders returns" } }, "required": ["result", "dest"] })),
         t("read_help", "Look something up in Cullinator's user manual: how to do a task, what a feature, screen, shortcut, setting or command does. Give `query` (a few words) to get matching sections, or `id` (from the contents list or a query hit) to read one section or a whole chapter. Read-only.", json!({
             "type": "object", "properties": {
-                "query": { "type": "string", "description": "a few words, e.g. organize lanes" },
-                "id": { "type": "string", "description": "a section id such as 05-organize or 05-organize#lanes" }
+                "query": { "type": "string", "description": "a few words, e.g. four lanes" },
+                "id": { "type": "string", "description": "a section id from the contents list, such as 05-organize#four-lanes; a chapter id such as 05-organize gives its opening and its section ids" }
             } })),
         t("remember", "Save one short fact about how this user wants things done, after they told you or chose it. It is shown to them and they can delete it.", json!({
             "type": "object", "properties": { "text": { "type": "string" } }, "required": ["text"] })),
