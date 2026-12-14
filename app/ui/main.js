@@ -6,7 +6,7 @@ import { installKeyHandler, setOverrides, registerAction } from './core/actions.
 import { registerModule, registerEditor, registerAutomation, listModules } from './core/registry.js';
 import { flowOf, openingView } from './core/flow.js';
 import { state, on, loadSettings, refreshStatus, refreshItems, handleCoreEvent, applyMark, setFilter, saveSettings } from './core/store.js';
-import { initShell, showModule, toast, activeModule } from './core/shell.js';
+import { initShell, showModule, toast, activeModule, libraryMode, setLibrary } from './core/shell.js';
 import { configureHelp } from './core/help.js';
 import { configureTour, startTourIfNew, maybeCullHint } from './core/tour.js';
 import { h } from './core/dom.js';
@@ -87,7 +87,7 @@ async function start() {
     state.view = openingView(flowOf(state.settings), state.order.length > 0);
   }
   showModule('cull');
-  configureHelp({ call, openUrl, toast, context: () => ({ module: activeModule(), view: state.view }) });
+  configureHelp({ closeDrawer: () => { if (libraryMode() === 'floating') setLibrary({ open: false }); }, call, openUrl, toast, context: () => ({ module: activeModule(), view: state.view }) });
   configureTour({
     showModule, activeModule, toast, save: saveSettings, settings: () => state.settings,
     folderOpen: () => !!state.status.open, photosShown: () => state.order.length > 0,

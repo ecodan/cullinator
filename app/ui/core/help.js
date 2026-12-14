@@ -173,7 +173,9 @@ export function closeHelp() {
 
 registerAction({
   id: 'help.open', title: 'action.help.open', group: 'actions.group.general', keys: ['Shift+?'],
-  scope: 'global', when: () => !isHelpOpen() && !isCoachOpen() && !isMenuOpen(), run: () => { openHelp(); },
+  scope: 'global', when: () => !isHelpOpen() && !isCoachOpen() && !isMenuOpen(),
+  // A floating Library would also claim Escape, so it steps aside first.
+  run: () => { env.closeDrawer?.(); openHelp(); },
 });
 // Escape layers like every other overlay; the menu, Library and tour pop-up can't be open with it.
 registerAction({

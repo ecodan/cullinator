@@ -20,10 +20,13 @@ jobs:
       # The repo uses SHA-256 object IDs; a plain clone detects that, actions/checkout may not.
       # A pull request is cloned at its head with enough history to find the merge base.
       - name: Clone
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           git clone "https://github.com/${GITHUB_REPOSITORY}.git" .
           if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
-            git fetch origin "${GITHUB_HEAD_REF}"
+            # The PR ref lives in the base repository, so this also works for forks.
+            git fetch origin "refs/pull/${PR_NUMBER}/head"
             git checkout --detach FETCH_HEAD
           else
             git checkout --detach "${GITHUB_SHA}"

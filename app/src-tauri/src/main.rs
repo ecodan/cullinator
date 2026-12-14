@@ -26,7 +26,10 @@ fn open_url(url: String) -> Result<(), String> {
     if !cullinator_core::help::is_openable_url(&url) {
         return Err("only https:// addresses can be opened".into());
     }
-    std::process::Command::new("open").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    let mut child: std::process::Child = std::process::Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    // `open` returns at once; waiting off-thread reaps it so no zombie is left behind.
+    std::thread::spawn(move || { let _ = child.wait(); });
+    Ok(())
 }
 
 /// Lets the UI report problems to the terminal the app was started from.

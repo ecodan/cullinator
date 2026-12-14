@@ -255,8 +255,10 @@ export function renderDetails(container) {
     } else {
       body.push(h('div', { class: 'placeholder-box' }, t('details.edits_later')));
     }
-    body.unshift(h('div', { class: 'insp-help' }, helpButton('edits')));
-    container.append(h('div', { class: 'insp-sec' }, disclosure({ id: 'inspector.edits', focusKey: 'insp.disc.edits', title: t('inspector.edits'), open: false }, body)));
+    // The "?" sits beside the closed header (a button can't hold another button), so it shows without expanding.
+    container.append(h('div', { class: 'insp-sec insp-sec-help' },
+      disclosure({ id: 'inspector.edits', focusKey: 'insp.disc.edits', title: t('inspector.edits'), open: false }, body),
+      h('div', { class: 'insp-sec-helpbtn' }, helpButton('edits'))));
     restore();
   }
 

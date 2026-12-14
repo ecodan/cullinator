@@ -106,6 +106,7 @@ fn split_chapter(slug: &str, md: &str) -> Vec<Section> {
     // Pass 1: make the events safe (no raw HTML, no foreign links).
     let mut events: Vec<Event> = Vec::new();
     let mut dropping: bool = false;
+    let mut skipping_image: bool = false;
     for e in Parser::new_ext(md, opts) {
         match e {
             Event::Html(t) | Event::InlineHtml(t) => events.push(Event::Text(t)),
@@ -114,6 +115,15 @@ fn split_chapter(slug: &str, md: &str) -> Vec<Section> {
                 None => dropping = true,
             },
             Event::End(TagEnd::Link) if dropping => dropping = false,
+            // Only https:// pictures may load; anything else is shown as its alt text.
+            Event::Start(Tag::Image { link_type, dest_url, title, id }) => {
+                if dest_url.starts_with("https://") {
+                    events.push(Event::Start(Tag::Image { link_type, dest_url, title, id }));
+                } else {
+                    skipping_image = true;
+                }
+            }
+            Event::End(TagEnd::Image) if skipping_image => skipping_image = false,
             other => events.push(other),
         }
     }
@@ -127,7 +137,9 @@ fn split_chapter(slug: &str, md: &str) -> Vec<Section> {
         if let Some((id, title, level)) = meta.take() {
             let mut h: String = String::new();
             html::push_html(&mut h, cur.iter().cloned());
-            let body: &[Event] = if cur.len() > 2 { &cur[3..] } else { &[] }; // after the heading's three events
+            // Skip the whole heading, however much inline markup its title has.
+            let skip: usize = cur.iter().position(|e| matches!(e, Event::End(TagEnd::Heading(_)))).map(|p| p + 1).unwrap_or(cur.len());
+            let body: &[Event] = &cur[skip..];
             sections.push(Section { id, chapter: slug.to_string(), title, level, html: h, text: plain(body) });
         }
         cur.clear();
@@ -291,6 +303,21 @@ mod tests {
         let secs: Vec<Section> = split_chapter("x", "# X\n\nlead\n\n## Same\n\na\n\n## Same\n\nb\n\n### Same\n\nc\n");
         let ids: Vec<&str> = secs.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, vec!["x", "x#same", "x#same-1", "x#same-2"]);
+    }
+
+    #[test]
+    fn heading_with_code_leaves_no_stray_text() {
+        let secs: Vec<Section> = split_chapter("x", "# 9. The command line (`cull`)\n\nbody words\n");
+        assert_eq!(secs[0].text.trim(), "body words");
+    }
+
+    #[test]
+    fn only_https_images_survive() {
+        let secs: Vec<Section> = split_chapter("x", "# X\n\n![a](file:///etc/passwd) ![b](https://example.com/b.png) ![c](http://t.example/c.png)\n");
+        let html: &str = &secs[0].html;
+        assert!(!html.contains("file:///"), "{html}");
+        assert!(!html.contains("http://t.example"), "{html}");
+        assert!(html.contains("https://example.com/b.png"), "{html}");
     }
 
     #[test]
