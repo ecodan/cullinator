@@ -1797,3 +1797,120 @@ fn an_agent_drives_an_import_with_renaming_and_the_source_is_never_touched() {
     assert!(card.path().join("DCIM/100NIKON/IMG_0001.NEF").exists());
 }
 
+
+// ---------- MCP ----------
+
+fn rpc(core: &Arc<Core>, v: Value) -> Option<Value> {
+    agent::mcp::handle(core, &v.to_string()).map(|s| serde_json::from_str(&s).unwrap())
+}
+
+#[test]
+fn mcp_server_speaks_json_rpc_and_lists_the_tools() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let init: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } } })).unwrap();
+    assert_eq!(init["id"], 1);
+    assert_eq!(init["result"]["serverInfo"]["name"], "cullinator");
+    assert!(init["result"]["capabilities"]["tools"].is_object());
+    assert!(rpc(&core, json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none(), "a notification gets no answer");
+    assert_eq!(rpc(&core, json!({ "jsonrpc": "2.0", "id": "x", "method": "ping" })).unwrap()["result"], json!({}));
+    let list: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).unwrap();
+    let tools: &Vec<Value> = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), agent::tools::defs().len());
+    let set_marks: &Value = tools.iter().find(|t| t["name"] == "set_marks").unwrap();
+    assert_eq!(set_marks["annotations"]["readOnlyHint"], false);
+    assert_eq!(set_marks["inputSchema"]["type"], "object");
+    assert_eq!(tools.iter().find(|t| t["name"] == "list_photos").unwrap()["annotations"]["readOnlyHint"], true);
+}
+
+#[test]
+fn mcp_tool_calls_return_text_and_errors_come_back_as_tool_errors() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let ok: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "list_photos", "arguments": { "limit": 1 } } })).unwrap();
+    assert_eq!(ok["result"]["isError"], false);
+    let body: Value = serde_json::from_str(ok["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(body["total"], 5);
+    let off: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "set_marks", "arguments": { "paths": ["p0.nef"], "mark": "keep" } } })).unwrap();
+    assert_eq!(off["result"]["isError"], true);
+    assert!(off["result"]["content"][0]["text"].as_str().unwrap().contains("Let outside agents change things"));
+    assert!(off.get("error").is_none(), "a refused tool is a tool error, not a protocol error");
+    let unknown: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": { "name": "nope" } })).unwrap();
+    assert_eq!(unknown["result"]["isError"], true);
+}
+
+#[test]
+fn mcp_bad_input_is_a_json_rpc_error_not_a_crash() {
+    let (_g, _home) = isolated();
+    let core: Arc<Core> = Core::new();
+    let garbage: Value = serde_json::from_str(&agent::mcp::handle(&core, "{not json").unwrap()).unwrap();
+    assert_eq!(garbage["error"]["code"], -32700);
+    assert!(garbage["id"].is_null());
+    let missing: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 9, "method": "no/such" })).unwrap();
+    assert_eq!(missing["error"]["code"], -32601);
+    let no_params: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 10, "method": "tools/call" })).unwrap();
+    assert_eq!(no_params["error"]["code"], -32602);
+    assert!(rpc(&core, json!({ "jsonrpc": "2.0", "method": "no/such" })).is_none(), "unknown notifications are ignored");
+    assert!(agent::mcp::handle(&core, "").is_none(), "a blank line is nothing");
+    let batch: Value = serde_json::from_str(&agent::mcp::handle(&core, "[]").unwrap()).unwrap();
+    assert_eq!(batch["error"]["code"], -32600);
+}
+
+// ---------- the link between an agent's process and the running app ----------
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+
+fn ask_line(stream: &mut UnixStream, v: Value) -> Value {
+    writeln!(stream, "{v}").unwrap();
+    let mut reply = String::new();
+    BufReader::new(stream.try_clone().unwrap()).read_line(&mut reply).unwrap();
+    serde_json::from_str(&reply).unwrap()
+}
+
+#[test]
+fn the_running_app_answers_agents_on_a_private_socket() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    agent::link::serve_socket(core.clone()).unwrap();
+    let path: PathBuf = agent::link::socket_path();
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600, "only this user may connect");
+    let mut c: UnixStream = agent::link::connect_running().expect("the app is listening");
+    let listed: Value = ask_line(&mut c, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_photos", "arguments": {} } }));
+    let body: Value = serde_json::from_str(listed["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(body["total"], 5, "the agent sees the folder the app has open");
+    // A second app instance does not take the socket over.
+    assert!(agent::link::serve_socket(Core::new()).is_err());
+}
+
+#[test]
+fn a_stale_socket_file_is_replaced_and_not_mistaken_for_a_running_app() {
+    let (_g, _home) = isolated();
+    let path: PathBuf = agent::link::socket_path();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    drop(std::os::unix::net::UnixListener::bind(&path).unwrap()); // a crashed app leaves this behind
+    assert!(path.exists());
+    assert!(agent::link::connect_running().is_none(), "nobody is listening");
+    let core: Arc<Core> = Core::new();
+    agent::link::serve_socket(core).unwrap();
+    assert!(agent::link::connect_running().is_some());
+}
+
+#[test]
+fn with_no_app_running_the_stdio_loop_owns_a_core_and_answers_line_by_line() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.nef"), &make_raw(&make_jpeg(64, 48), 1, "2025:01:01 10:00:00"));
+    let input: String = [
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+        json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "get_status", "arguments": {} } }),
+    ].iter().map(|v| format!("{v}\n")).collect();
+    let mut out: Vec<u8> = Vec::new();
+    agent::link::serve_own_core(Some(dir.path().to_str().unwrap()), std::io::Cursor::new(input), &mut out).unwrap();
+    let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(replies.len(), 2, "the notification got no answer");
+    let status: Value = serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(status["open"], true);
+}

@@ -49,6 +49,12 @@ USAGE
       --version prints the manual's SHA-256, to prove a build carries the repository's manual.
   cull serve [folder] [--port 4173] [--ui <dir>]
       Serve the web UI on http://127.0.0.1:<port> (this computer only).
+  cull mcp [folder]
+      Let another AI agent (Claude Desktop, Claude Code, a script) use Cullinator over the Model
+      Context Protocol on stdin/stdout. If the Cullinator app (or `cull serve`) is running it
+      talks to that one, so the agent sees the same open folder; otherwise it opens <folder>
+      itself. Looking is always allowed; changing marks, stars, Organize and Import needs
+      \"Let outside agents change things\" in Settings. Nothing is ever deleted or overwritten.
 
 No command modifies a photo file. Only `organize` (and an applied Assistant proposal) moves or removes photos.";
 
@@ -135,6 +141,11 @@ fn main() {
     // Asking for help must never run the command (`serve --help` used to start a server).
     if args.has("--help") || args.positional.iter().any(|p| p == "-h") {
         println!("{USAGE}");
+        return;
+    }
+    if command == "mcp" {
+        let folder: Option<String> = args.positional.first().map(|f| std::fs::canonicalize(f).unwrap_or_else(|e| fail(&format!("{f}: {e}"))).to_string_lossy().into_owned());
+        cullinator_core::agent::link::run_stdio(folder.as_deref()).unwrap_or_else(|e| fail(&format!("{e:#}")));
         return;
     }
     let core: Arc<Core> = Core::new();
@@ -334,6 +345,10 @@ fn main() {
             if let Some(folder) = args.positional.first() {
                 let abs: PathBuf = std::fs::canonicalize(folder).unwrap_or_else(|e| fail(&format!("{folder}: {e}")));
                 call(&core, Request::OpenFolder { path: abs.to_string_lossy().into_owned() });
+            }
+            // Agents (`cull mcp`) reach this core too, so they see the folder the browser has open.
+            if let Err(e) = cullinator_core::agent::link::serve_socket(core.clone()) {
+                eprintln!("cull: agents cannot connect to this server: {e:#}");
             }
             server::serve(core, ui, port).unwrap_or_else(|e| fail(&e));
         }

@@ -99,7 +99,20 @@ fn serve(core: &Core, path: &str) -> Result<(Vec<u8>, &'static str), String> {
 }
 
 fn main() {
+    // `cullinator mcp [folder]` is the stdio tool server for other AI agents (the same as `cull mcp`).
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        let folder: Option<String> = std::env::args().nth(2);
+        if let Err(e) = cullinator_core::agent::link::run_stdio(folder.as_deref()) {
+            eprintln!("cullinator: {e:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let core: Arc<Core> = Core::new();
+    // Agents reach this running app through a private socket, so they see what the person sees.
+    if let Err(e) = cullinator_core::agent::link::serve_socket(core.clone()) {
+        eprintln!("cullinator: agents cannot connect: {e:#}");
+    }
     if let Some(folder) = std::env::args().nth(1) {
         match std::fs::canonicalize(&folder) {
             Ok(abs) => {
