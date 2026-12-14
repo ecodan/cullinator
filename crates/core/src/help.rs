@@ -5,6 +5,7 @@
 //! markdown is escaped and only `https://` links leave the app, so the text can be shown as HTML.
 use pulldown_cmark::{html, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -166,6 +167,17 @@ fn chapter_title(slug: &str) -> &'static str {
     sections().iter().find(|s| s.id == slug).map(|s| s.title.as_str()).unwrap_or("")
 }
 
+/// Lowercase hex SHA-256 of every chapter's bytes in chapter order: the same value as
+/// `cat docs/manual/[0-9]*.md | shasum -a 256`. Release checks compare it with the files, to prove
+/// the manual inside a build is the one in the repository.
+pub fn manual_hash() -> String {
+    let mut h: Sha256 = Sha256::new();
+    for (_, md) in CHAPTERS.iter() {
+        h.update(md.as_bytes());
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub fn index() -> Value {
     let chapters: Vec<Value> = CHAPTERS
         .iter()
@@ -179,7 +191,7 @@ pub fn index() -> Value {
         })
         .collect();
     let panes: serde_json::Map<String, Value> = PANE_TOPICS.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
-    json!({ "video_url": OVERVIEW_VIDEO_URL, "panes": panes, "chapters": chapters })
+    json!({ "video_url": OVERVIEW_VIDEO_URL, "manual_hash": manual_hash(), "panes": panes, "chapters": chapters })
 }
 
 fn neighbour(s: Option<&Section>) -> Value {
@@ -332,6 +344,39 @@ mod tests {
         for bad in ["http://x.com", "file:///etc/passwd", "javascript:alert(1)", "https://", "https:// ", "https://a b", "https://a.com/\nx", "", "HTTPS://x.com ", "ftp://x.com", "//x.com"] {
             assert!(!is_openable_url(bad), "{bad:?}");
         }
+    }
+
+    fn manual_dir() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual")
+    }
+
+    #[test]
+    fn every_chapter_file_on_disk_is_compiled_in() {
+        for entry in std::fs::read_dir(manual_dir()).unwrap() {
+            let name: String = entry.unwrap().file_name().to_string_lossy().to_string();
+            let numbered: bool = name.ends_with(".md") && name.chars().next().is_some_and(|c| c.is_ascii_digit());
+            if numbered {
+                let stem: &str = name.trim_end_matches(".md");
+                assert!(CHAPTERS.iter().any(|(slug, _)| *slug == stem), "docs/manual/{name} is not in CHAPTERS in help.rs, so it would not ship in the app");
+            }
+        }
+    }
+
+    #[test]
+    fn manual_hash_matches_the_files() {
+        let mut names: Vec<String> = std::fs::read_dir(manual_dir())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .filter(|n| n.ends_with(".md") && n.chars().next().is_some_and(|c| c.is_ascii_digit()))
+            .collect();
+        names.sort();
+        let mut all: Vec<u8> = Vec::new();
+        for n in &names {
+            all.extend(std::fs::read(manual_dir().join(n)).unwrap());
+        }
+        let want: String = Sha256::digest(&all).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(manual_hash(), want);
+        assert_eq!(index()["manual_hash"], want);
     }
 
     #[test]

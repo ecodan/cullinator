@@ -43,9 +43,10 @@ USAGE
       Copy photos and video from a card or folder into <folder>, renamed and verified.
       --dry-run prints what would happen and writes nothing. Existing files are never replaced
       unless --on-conflict overwrite. The source is only read. Exit code 1 if anything failed.
-  cull docs [<page>] [--search <words>] [--json]
+  cull docs [<page>] [--search <words>] [--json] [--version]
       Read the user manual: no page lists the chapters and their sections; a page id such as
-      03-culling or 03-culling#compare prints it; --search finds sections by words.
+      03-culling or 03-culling#compare prints it; --search finds sections by words;
+      --version prints the manual's SHA-256, to prove a build carries the repository's manual.
   cull serve [folder] [--port 4173] [--ui <dir>]
       Serve the web UI on http://127.0.0.1:<port> (this computer only).
 
@@ -286,6 +287,10 @@ fn main() {
         }
         "docs" => {
             let json_out: bool = args.has("--json");
+            if args.has("--version") {
+                println!("{}", cullinator_core::help::manual_hash());
+                return;
+            }
             if let Some(q) = args.value("--search") {
                 let hits: Vec<Value> = cullinator_core::help::search(q);
                 if json_out {
@@ -589,4 +594,34 @@ fn edit(core: &Arc<Core>, args: &Args) {
         eprintln!("warning: {}", w.as_str().unwrap_or(""));
     }
     println!("edited {} photo{}", ids.len(), if ids.len() == 1 { "" } else { "s" });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every command and `--flag` the help text lists must be explained in the manual's command
+    /// line chapter, so a new flag cannot ship undocumented.
+    #[test]
+    fn every_flag_and_command_in_usage_is_in_the_manual() {
+        let manual: String = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual/09-command-line.md")).unwrap();
+        let mut missing: Vec<String> = Vec::new();
+        for line in USAGE.lines() {
+            let t: &str = line.trim_start();
+            if let Some(rest) = t.strip_prefix("cull ") {
+                let cmd: &str = rest.split_whitespace().next().unwrap_or("");
+                if !cmd.is_empty() && !cmd.starts_with('<') && !cmd.starts_with('[') && !manual.contains(&format!("cull {cmd}")) {
+                    missing.push(format!("command `cull {cmd}`"));
+                }
+            }
+            for word in t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).filter(|w| w.starts_with("--") && w.len() > 2) {
+                if word != "--help" && !manual.contains(word) {
+                    missing.push(format!("flag `{word}`"));
+                }
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(missing.is_empty(), "in `cull --help` but not in docs/manual/09-command-line.md: {missing:?}");
+    }
 }

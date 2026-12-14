@@ -76,6 +76,19 @@ If you upgraded from an earlier version you are not shown them unless you ask.
 - You can resize the Library, the Inspector and the Assistant by dragging the thin divider beside each (or focus a divider and use the arrow keys); Cullinator remembers the widths.
 - **Status bar**: how many photos are Keep, Dump, Skip and Unmarked, progress of thumbnail preparation, how many files are still being copied, a few key hints for the current view, and a **Shortcuts** link that opens the keyboard settings.
 
+## File types
+
+| Kind | Extensions | In Cull | In Import |
+|---|---|---|---|
+| Raw, shown in Cull | CR3, CR2 (Canon), NEF (Nikon), ARW (Sony), DNG | Yes | Yes |
+| Other raw | CRW, NRW, SRF, SR2, RAF, ORF, RW2, PEF, SRW, 3FR, IIQ | Not yet | Copied and renamed |
+| HEIC and HEIF (iPhone) | HEIC, HEIF, HIF | Yes | Yes |
+| JPEG | JPG, JPEG | Yes | Yes |
+| Other images | PNG, TIF, TIFF, GIF, WEBP | No | Copied and renamed |
+| Video | MOV, MP4, M4V, MTS, M2TS, AVI | No (except a Live Photo's movie, which plays with its photo) | Copied and renamed |
+
+Extensions are matched in any capitalisation. Formats marked "Not yet" or "No" in Cull are copied by Import but do not appear in the grid, so open them in another program.
+
 ## Where Cullinator keeps its data
 
 Your photos are never used to store anything. Cullinator's own files live in these places:

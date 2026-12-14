@@ -166,6 +166,17 @@ The core owns all state and file access; front ends hold only a view.
 - Keep the chapter file names (they are the page ids) and the headings the "?" buttons point at
   (`PANE_TOPICS` in `help.rs`); `manual_integrity` fails if a pane target or an internal link
   stops resolving. A new chapter file must be added to `CHAPTERS`.
+- Keeping it current: `help::manual_hash` (also `cull docs --version`) fingerprints the compiled-in
+  manual and `release.yml` compares it with `docs/manual/`. Tests derive facts from the code: every
+  `cull --help` flag and command, every file format and (in the UI smoke test) every registered
+  shortcut must appear in the manual; an action may be exempt only through the commented
+  `UNDOCUMENTED` list in `scripts/ui-smoke.py`.
+- The docs alarm: `scripts/check-docs.sh` (CI on pull requests, and `release.yml` against the
+  previous tag) fails when user-facing code (`app/ui/modules/`, `locales/en.json`, `shell.js`, the
+  CLI, settings, formats, the API) changed and `docs/manual/` did not. A change that truly needs no
+  documentation says so in a commit message: `Docs: none (<reason>)`. The alarm proves the docs were
+  touched, not that they are right: run an independent no-context audit of the manual against the
+  code before each release.
 - The overlay holds no text of its own: all of it is the manual. Pane buttons use `helpButton(key)`.
 
 **Local recognition** (`analysis.rs`)

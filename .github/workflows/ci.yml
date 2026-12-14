@@ -1,0 +1,63 @@
+# Runs on every pull request and every push to main: the tests, the UI smoke test, and the
+# docs-changed alarm (user-facing code changed with no change under docs/manual/).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CI: "true"
+    steps:
+      # The repo uses SHA-256 object IDs; a plain clone detects that, actions/checkout may not.
+      # A pull request is cloned at its head with enough history to find the merge base.
+      - name: Clone
+        run: |
+          git clone "https://github.com/${GITHUB_REPOSITORY}.git" .
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            git fetch origin "${GITHUB_HEAD_REF}"
+            git checkout --detach FETCH_HEAD
+          else
+            git checkout --detach "${GITHUB_SHA}"
+          fi
+          git log -1 --format='%H %s'
+
+      - name: Tools
+        run: rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: CULLINATOR_NO_ANALYSIS=1 cargo test -p cullinator-core -p cullinator-cli
+
+      - name: UI unit tests
+        run: node --test 'app/ui/tests/*.test.mjs'
+
+      - name: Docs alarm tests
+        run: bash scripts/test-check-docs.sh
+
+      - name: Docs changed with the code
+        if: github.event_name == 'pull_request'
+        run: bash scripts/check-docs.sh "origin/${GITHUB_BASE_REF}"
+
+      - name: UI smoke test
+        run: |
+          cargo build --release -p cullinator-cli
+          python3 -m venv .smoke-venv
+          .smoke-venv/bin/pip install --quiet playwright pillow
+          .smoke-venv/bin/python scripts/ui-smoke.py --keep-shots smoke-shots
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ui-smoke-shots
+          path: smoke-shots
+          if-no-files-found: ignore

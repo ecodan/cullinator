@@ -227,9 +227,10 @@ cull docs 03-culling               # a whole chapter, as plain text
 cull docs 03-culling#compare       # one section
 cull docs --search "sidecar"       # sections matching every word
 cull docs ... --json               # the same, as JSON
+cull docs --version                # a fingerprint (SHA-256) of the manual in this build
 ```
 
-The manual inside the app and this command read the same text, which is compiled into `cull`, so it always matches the version you have. An unknown page name exits with code 2.
+The manual inside the app and this command read the same text, which is compiled into `cull`, so it always matches the version you have. An unknown page name exits with code 2. `--version` is for release checks: it must equal the fingerprint of the files in `docs/manual/`, which proves the build carries the current manual.
 
 ## ask and apply
 

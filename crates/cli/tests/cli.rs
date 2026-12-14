@@ -352,3 +352,16 @@ fn docs_lists_shows_and_searches() {
     let out = cull(home.path(), &["docs", "nope"]);
     assert_eq!(out.status.code(), Some(2), "{}", text(&out));
 }
+
+#[test]
+fn docs_version_prints_the_manual_hash() {
+    let home = tempfile::tempdir().unwrap();
+    let out = cull(home.path(), &["docs", "--version"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let printed: String = text(&out).trim().to_string();
+    assert_eq!(printed.len(), 64, "{printed}");
+    assert!(printed.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()), "{printed}");
+    let out = cull(home.path(), &["docs", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["manual_hash"], printed.as_str());
+}

@@ -320,6 +320,50 @@ def run(page: Page, url: str, shots: Path | None) -> None:
             press(page, "Escape")
     check("help: readable in both themes", help_both_themes)
 
+    # Docs: the shortcuts chapter must list every key the app registers by default.
+    # Actions that are deliberately not in the chapter go here, each with its reason.
+    UNDOCUMENTED = {
+        "coach.close": "the tour pop-up's Esc; covered by the general Esc row",
+        "help.close": "Help's Esc; covered by the general Esc row",
+        "menu.close": "a menu's Esc; covered by the general Esc row",
+        "library.close": "the floating Library's Esc; covered by the general Esc row",
+        "menu.activate": "Enter or Space inside a menu; covered by the menu sentence",
+        "menu.next": "Down inside a menu; covered by the menu sentence",
+        "menu.prev": "Up inside a menu; covered by the menu sentence",
+    }
+    KEY_NAMES = {
+        "ArrowRight": "Right arrow", "ArrowLeft": "Left arrow", "ArrowDown": "Down arrow", "ArrowUp": "Up arrow",
+        "PageDown": "Page Down", "PageUp": "Page Up", "Escape": "Esc", "Meta": "Cmd",
+    }
+
+    def manual_key(combo: str) -> str:
+        """The app's 'Shift+Meta+C' in the manual's wording: modifiers as in the chapter, Meta as Cmd."""
+        parts: List[str] = combo.split("+") if not combo.endswith("++") else combo[:-2].split("+") + ["+"]
+        if len(parts) == 2 and parts[0] == "Shift" and len(parts[1]) == 1 and not parts[1].isalnum():
+            return parts[1]  # "Shift+?" is just "?" to a reader
+        return "+".join(KEY_NAMES.get(x, x) for x in parts)
+
+    def shortcuts_are_documented() -> None:
+        found = page.evaluate("""async () => {
+            const { listActions } = await import('/core/actions.js');
+            const { call } = await import('/core/backend.js');
+            const chapter = await call('help_page', { id: '08-keyboard-shortcuts' });
+            const text = new DOMParser().parseFromString(chapter.html, 'text/html').body.textContent;
+            return { text, actions: listActions().map((a) => ({ id: a.id, keys: a.keys || [] })) };
+        }""")
+        text = found["text"].lower()
+        missing: List[str] = []
+        for a in found["actions"]:
+            if a["id"] in UNDOCUMENTED or not a["keys"]:
+                continue
+            # The chapter writes the five score keys as one range, "1 to 5".
+            if a["id"].startswith("score.") and a["id"] != "score.clear" and "1 to 5" in text:
+                continue
+            if not any(manual_key(k).lower() in text for k in a["keys"]):
+                missing.append(f'{a["id"]} ({", ".join(a["keys"])})')
+        expect(not missing, "not in chapter 8: " + "; ".join(missing))
+    check("docs: every registered shortcut is in the shortcuts chapter", shortcuts_are_documented)
+
     check("no console or page errors", lambda: expect(not errors, "; ".join(errors[:3])))
 
 
