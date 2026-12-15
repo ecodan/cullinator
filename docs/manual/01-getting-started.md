@@ -101,6 +101,7 @@ Your photos are never used to store anything. Cullinator's own files live in the
 | Assistant configuration (provider, model, key) | `~/Library/Application Support/cullinator/agents.json` (owner-only permissions) |
 | What the Assistant remembers | `~/Library/Application Support/cullinator/assistant/memory.json` |
 | Plugins | `~/Library/Application Support/cullinator/plugins/` |
+| Outside-agent socket | `~/Library/Application Support/cullinator/agent.sock` (only you can use it) |
 | Thumbnail cache | `~/Library/Caches/cullinator` (safe to delete at any time; Cullinator rebuilds it) |
 | Sidecar files (star ratings, quick-edit hand-off, import copyright) | Beside each photo, named like the photo with `.xmp` in place of its extension (`DSC_0042.nef` gets `DSC_0042.xmp`). See [chapter 7](07-sidecars.md). |
 
@@ -113,7 +114,7 @@ Folders that start with a dot, such as `.cullinator`, are ignored when Cullinato
 - Cullinator never rewrites, edits or renames a photo file in place. Imported photos are byte-for-byte copies of what is on the card.
 - Marks (Keep, Dump, Skip) live only in Cullinator's state file. They are never written to a sidecar.
 - Star scores and some quick-edit values are written to `.xmp` sidecar files beside the photos, not into the photos. You can turn that off in Settings.
-- Culling deletes nothing. Files are only moved or removed by **Organize** (after you confirm a plan) or by an Assistant move you approved.
+- Culling deletes nothing. Files are only moved or removed by **Organize** (after you confirm a plan) by an Assistant move you approved, or by an outside agent you allowed to change things (chapter 12).
 
 ## Settings
 
@@ -127,6 +128,7 @@ Open **Settings** (the gear at the bottom of the rail, or **Cmd+,**).
 | **Files and safety** | **Write star ratings to .xmp sidecar files** (on by default), **Treat a raw and its JPEG or HEIF as one photo** (applies the next time a folder is opened or refreshed), **Thumbnail cache limit** (0.5, 1, 2, 5 or 10 GB; 2 GB by default), a **Clear thumbnails** button with current usage, and where this folder's marks are saved. |
 | **Getting started** | **Show the tour again**: replays the first-run pop-ups. |
 | **Assistant** | Everything the Assistant has been told to remember, each with a **Forget** button. Provider and key are set in the Assistant panel. |
+| **Outside agents** | Off by default. **Let outside agents change things** lets other AI agents mark, rate, file and import; they still cannot delete for good or overwrite. **Outside agent for the Assistant** is a command that runs the Assistant's chat through that agent. See chapter 12. |
 | **Plugins** | Tick to enable a plugin, then **Reload to apply plugin changes**. Plugins can read and mark everything in the open folder, so enable only ones you trust. |
 
 Import and Organize keep their own choices (last destination, pattern, saved templates, copyright text, saved setups) in the same settings file.

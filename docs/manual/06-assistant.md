@@ -59,7 +59,7 @@ You can also send the panel's messages to an AI agent already on your Mac, with 
 - It cannot see photos or judge sharpness, exposure or "the best shot".
 - It cannot recognise who a person is. "Photos with people" works; "photos of my cousin Sam" does not.
 - It cannot delete anything. On Organize it can choose Trash, a folder, rules or leave, but never **Delete for good**.
-- It cannot import, run Organize, or edit photos.
+- It cannot import, run Organize, or edit photos. (This is the Assistant with an AI model. With an outside agent set in Settings, the agent can, if you turned on **Let outside agents change things**: see chapter 12.)
 - It cannot change marks, scores or move files without your Apply.
 - It stops after 8 steps (tool rounds) per message and says "that took too many steps; try a simpler request". You can press **Stop** at any time.
 

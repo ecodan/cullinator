@@ -19,7 +19,7 @@ With the switch on, an agent can still never:
 - overwrite a file during an Import or an Organize run,
 - edit a photo file (Cullinator never does).
 
-An agent can run a filing plan it worked out itself; you do not have to review it first. It does need the counts from a plan just worked out, so a folder that changed since is refused, exactly as for you. Because nothing is deleted for good and no file is overwritten, a run can be undone from the Organize screen.
+An agent can run a filing plan it worked out itself; you do not have to review it first. It does need the counts from a plan just worked out, so a folder that changed since is refused, exactly as for you. Nothing is deleted for good and no file is overwritten, so a filed photo can be put back with **Undo the moves** on the Organize result, and dumps sent to the Trash can be restored in Finder. An Import run has no Undo.
 
 The switch limits Cullinator's own tools. It cannot limit an agent that can run commands or edit files on your Mac by other means: run such an agent in its most restrictive permission mode, and only connect agents you trust.
 
@@ -56,6 +56,8 @@ claude mcp add cullinator -- /Applications/Cullinator.app/Contents/MacOS/cullina
 
 If the Cullinator app is open (or `cull serve` is running), `mcp` talks to it through a private channel that only you can use. The agent then sees the folder you have open and the photos in scope, the ones the grid is showing, and marks it sets appear on your screen at once.
 
+Chat turns through an outside agent need an open folder. The agent's command is run through the shell and has 20 seconds to start.
+
 If the app is not running, `mcp` works on its own. Give it a folder: `cull mcp ~/Pictures/Shoot`. Without a folder, the agent can open one itself, once you have allowed changes.
 
 ## What an agent can do
@@ -63,7 +65,7 @@ If the app is not running, `mcp` works on its own. Give it a folder: `cull mcp ~
 | Tool | What it does | Needs the switch |
 |---|---|---|
 | `get_status`, `get_scope` | Which folder is open, and the photos in scope: the filter on screen, with counts | No |
-| `list_photos`, `get_photo` | Photos with path, mark, stars, camera and capture time, and what local recognition found | No |
+| `list_photos`, `get_photo` | Photos with path, mark, stars, camera and capture time. `list_photos` takes a filter, sort and offset; `get_photo` also says what local recognition found | No |
 | `read_help` | Look up this manual | No |
 | `organize_templates`, `organize_try`, `organize_plan`, `organize_status` | Example rules, where rules would file one made-up photo, the plan for the open folder (nothing moves), and progress | No |
 | `import_sources`, `import_plan`, `import_status` | Cards that are plugged in, preview an import of the scanned source (nothing is written), and progress | No |
@@ -87,3 +89,9 @@ The panel, the transcript and **Stop** work as before. The agent uses Cullinator
 - **The agent says changing is switched off.** Turn on **Let outside agents change things**.
 - **The agent cannot see my folder.** Open the Cullinator app first, or give `mcp` the folder.
 - **The outside agent in the panel does not answer.** Run its command in the Terminal to check that it starts. An agent that stops mid-turn is started again at your next message.
+
+## Privacy and what has been tried
+
+With an outside agent, your messages, what is on screen and what the tools return go to whatever that agent talks to. The privacy notes in chapter 6 cover only the built-in Assistant.
+
+Connecting through `cull mcp` is tested with scripted clients, and the chat link (ACP) only against a stand-in agent. No real agent such as Claude Desktop has been tried yet. If a real agent's permission requests are declined, say so in a report: it may word its tool names differently.

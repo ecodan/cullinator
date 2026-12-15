@@ -33,9 +33,9 @@ The three stages on the left rail follow a shoot from card to archive:
 
 - Cullinator never changes the contents of a photo file.
 - Importing only reads the card. It never erases or writes to it.
-- Nothing is moved or deleted until you review a plan and confirm it.
+- Nothing is moved or deleted until you review a plan and confirm it, unless you have allowed outside agents to change things (see below).
 - Dumped photos go to the Trash by default.
-- The Assistant, if you use it, can only propose changes. Nothing happens until you press Apply.
+- The Assistant, if you use it with an AI model, can only propose changes. Nothing happens until you press Apply. (If you point it at an outside agent, that agent's own rules apply: see chapter 12.)
 - Other AI agents can only look unless you turn on **Let outside agents change things**, and even then they cannot delete photos for good or overwrite files.
 
 ## Status of this manual
@@ -46,3 +46,5 @@ This manual describes what the app and the `cull` command do today. A few things
 - Which photo editors honour the quick-edit values and star ratings that Cullinator writes into `.xmp` files.
 - The Assistant with a real cloud model (it has been tested with scripted answers and, optionally, with a local Ollama model).
 - Importing from a real card reader (it has been tested with synthetic cards and copies of a folder).
+- HEIC, iPhone ProRAW DNG and Live Photos (tested with synthetic files only, not files from a phone or camera).
+- Outside agents: `cull mcp` and the Assistant's outside-agent link have been tested with scripted clients and a stand-in agent, not a real one (chapter 12).

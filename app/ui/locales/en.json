@@ -401,7 +401,7 @@
   "settings.cache.using": "Thumbnails are using {size}",
   "settings.cache.clear": "Clear thumbnails",
   "settings.state_location": "Marks for this folder are saved in {path}",
-  "settings.safety": "This version never moves, deletes or modifies a photo file.",
+  "settings.safety": "Cullinator never modifies a photo file. Files are moved or removed only by Organize, as you confirm.",
   "settings.plugins.title": "Plugins",
   "settings.plugins.warning": "Plugins can read and mark everything in the open folder. Only enable ones you trust.",
   "settings.plugins.none": "No plugins found.",

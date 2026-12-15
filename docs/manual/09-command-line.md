@@ -278,7 +278,7 @@ Serves the same user interface in a web browser on this computer at `http://127.
 cull mcp [folder]
 ```
 
-Lets another AI agent (Claude Desktop, Claude Code, a script) use Cullinator over the Model Context Protocol on standard input and output. It is started by the agent, not typed by hand. If the Cullinator app (or `cull serve`) is running, it talks to that one and the agent sees the folder you have open; otherwise it opens `[folder]` itself. Looking is always allowed; changing marks, stars, Organize and Import needs **Let outside agents change things** in Settings. Nothing is ever deleted or overwritten. See [chapter 12](help:12-agents) for connecting an agent and what it can do.
+Lets another AI agent (Claude Desktop, Claude Code, a script) use Cullinator over the Model Context Protocol on standard input and output. It is started by the agent, not typed by hand. If the Cullinator app (or `cull serve`) is running, it talks to that one and the agent sees the folder you have open; otherwise it opens `[folder]` itself. Looking is always allowed; changing marks, stars, Organize and Import needs **Let outside agents change things** in Settings. Nothing is deleted for good and no file is overwritten. If the app is already running, it uses the folder the app has open and ignores `[folder]`. See [chapter 12](help:12-agents) for connecting an agent and what it can do.
 
 ## Not on the command line
 
