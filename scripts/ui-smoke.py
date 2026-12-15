@@ -310,6 +310,24 @@ def run(page: Page, url: str, shots: Path | None) -> None:
         page.wait_for_selector(".seg", timeout=4000)
     check("help: ? typed in a text box does not open Help", question_mark_in_text_field)
 
+    def agents_switch() -> None:
+        page.locator("#rail .railbtn", has_text="Settings").first.click()
+        page.wait_for_selector("#settings-agents", timeout=4000)
+        box = page.locator("#settings-agents input[type=checkbox]")
+        expect(not box.is_checked(), "agents may change things on a fresh install")
+        box.check()
+        page.wait_for_timeout(300)
+        page.locator("#rail .railbtn", has_text="Cull").first.click()
+        page.wait_for_selector(".seg", timeout=4000)
+        page.locator("#rail .railbtn", has_text="Settings").first.click()
+        page.wait_for_selector("#settings-agents", timeout=4000)
+        expect(page.locator("#settings-agents input[type=checkbox]").is_checked(), "the switch did not stay on")
+        page.locator("#settings-agents input[type=checkbox]").uncheck()
+        page.wait_for_timeout(300)
+        page.locator("#rail .railbtn", has_text="Cull").first.click()
+        page.wait_for_selector(".seg", timeout=4000)
+    check("settings: the outside-agents switch starts off and can be turned on and off", agents_switch)
+
     def help_both_themes() -> None:
         for theme in ("dark", "light"):
             page.evaluate(f"document.documentElement.dataset.theme = '{theme}'")

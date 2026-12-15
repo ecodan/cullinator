@@ -25,6 +25,7 @@ Settings and Assistant configuration are shared with the app. To experiment with
 | `cull assistant memory ...` | See and edit what the Assistant remembers |
 | `cull docs [<page>]` | Read this manual from the terminal |
 | `cull serve [folder]` | Serve the web version of the app on this computer |
+| `cull mcp [folder]` | Let another AI agent use Cullinator (see [chapter 12](help:12-agents)) |
 
 ## scan
 
@@ -270,6 +271,14 @@ cull serve [folder] [--port 4173] [--ui <dir>]
 Serves the same user interface in a web browser on this computer at `http://127.0.0.1:<port>/?token=...`. The exact URL, with its one-time token, is printed when it starts; open that URL. The server listens on this Mac only (127.0.0.1), checks where each request comes from, and needs the token, so other computers and other web pages cannot use it.
 
 `--ui <dir>` serves the interface files from a folder you name instead of the built-in location. If you move the `cull` binary away from the source folder it was built in, give `--ui` or set `CULLINATOR_UI`, because it finds the interface files relative to the source tree.
+
+## mcp
+
+```
+cull mcp [folder]
+```
+
+Lets another AI agent (Claude Desktop, Claude Code, a script) use Cullinator over the Model Context Protocol on standard input and output. It is started by the agent, not typed by hand. If the Cullinator app (or `cull serve`) is running, it talks to that one and the agent sees the folder you have open; otherwise it opens `[folder]` itself. Looking is always allowed; changing marks, stars, Organize and Import needs **Let outside agents change things** in Settings. Nothing is ever deleted or overwritten. See [chapter 12](help:12-agents) for connecting an agent and what it can do.
 
 ## Not on the command line
 

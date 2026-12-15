@@ -161,6 +161,20 @@ The core owns all state and file access; front ends hold only a view.
 - Edits live in the `edits` table. Image URLs carry `&e=<edit_version>`.
 - UI: `modules/cull/edits.js` and `crop.js`. CLI: `cull edit`.
 
+**Outside agents** (`crates/core/src/agent/`)
+- `tools.rs` is the one tool set, classed `read` or `change` in `defs()`; `call` checks the class once
+  against `Settings::agents_may_change` (default off). Each tool maps onto a core `Request`. An agent can
+  never delete for good or overwrite (refused in words), and `organize_run` needs the counts of a plan.
+- `mcp.rs` is JSON-RPC for the Model Context Protocol (no transport). `link.rs` carries it: stdio for
+  `cull mcp` / `cullinator mcp`, and a 0600 Unix socket (`<support>/agent.sock`) the running app and
+  `cull serve` listen on, so `mcp` forwards to the app when it is open and owns a core when not.
+- `acp.rs` is the Agent Client Protocol client: `Settings::outside_agent` (a command line) makes
+  `assistant/outside.rs` run the panel's turns through that agent, given our tools as an MCP server. It
+  offers no fs or terminal; only permission requests naming `cullinator` are approved. Tests use
+  `tests/fixtures/fake_acp_agent.py`.
+- "In scope" is the filter of the most recent `query` (`Core::scope`). Change a tool's class only with the
+  manual (`docs/manual/12-agents.md`) and the tests that pin it.
+
 **Help** (`crates/core/src/help.rs`, `app/ui/core/help.js`)
 - The user manual is compiled into the core with `include_str!` (`CHAPTERS`), split at headings
   into sections and rendered once. Raw HTML is escaped and only `help:` and `https://` links

@@ -35,6 +35,10 @@ Instead of pasting a key you can point `agents.json` at an environment variable.
 
 Ollama runs a model on your own Mac, so nothing leaves the computer and there is no key or bill. Install Ollama, pull a model that supports tool use, start it, and choose **Ollama** in the setup. The default address is `http://localhost:11434`. If Ollama listens somewhere else, change `base_url` under that model's `provider_auth` in `agents.json`. Small local models may be less reliable at following tool instructions than the cloud models.
 
+### Using your own agent instead
+
+You can also send the panel's messages to an AI agent already on your Mac, with no API key; see [chapter 12](help:12-agents). Other agents can use Cullinator too.
+
 ## What it can do
 
 | It can... | How |

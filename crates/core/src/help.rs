@@ -27,7 +27,7 @@ pub const PANE_TOPICS: [(&str, &str); 10] = [
 ];
 
 /// (slug, markdown) in reading order. A new chapter file must be added here.
-const CHAPTERS: [(&str, &str); 11] = [
+const CHAPTERS: [(&str, &str); 12] = [
     ("01-getting-started", include_str!("../../../docs/manual/01-getting-started.md")),
     ("02-import", include_str!("../../../docs/manual/02-import.md")),
     ("03-culling", include_str!("../../../docs/manual/03-culling.md")),
@@ -39,6 +39,7 @@ const CHAPTERS: [(&str, &str); 11] = [
     ("09-command-line", include_str!("../../../docs/manual/09-command-line.md")),
     ("10-troubleshooting", include_str!("../../../docs/manual/10-troubleshooting.md")),
     ("11-extending", include_str!("../../../docs/manual/11-extending.md")),
+    ("12-agents", include_str!("../../../docs/manual/12-agents.md")),
 ];
 
 pub struct Section {
@@ -385,7 +386,7 @@ mod tests {
     fn contents_is_compact() {
         // It rides in every model call; each chapter slug is written once, not on every line.
         let n: usize = contents().len();
-        assert!(n < 5000, "contents is {n} bytes");
+        assert!(n < 6000, "contents is {n} bytes");
     }
 
     #[test]
@@ -552,7 +553,7 @@ mod tests {
     #[test]
     fn manual_integrity() {
         let idx = index();
-        assert_eq!(idx["chapters"].as_array().unwrap().len(), 11);
+        assert_eq!(idx["chapters"].as_array().unwrap().len(), 12);
         let mut seen = std::collections::HashSet::new();
         for s in sections() {
             assert!(seen.insert(s.id.clone()), "duplicate id {}", s.id);

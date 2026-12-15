@@ -17,6 +17,7 @@ This manual is for photographers. You do not need to know how to program. A few 
 9. [The command line (`cull`)](09-command-line.md): every command, with examples.
 10. [Troubleshooting and FAQ](10-troubleshooting.md)
 11. [Extending Cullinator with plugins](11-extending.md)
+12. [Other AI agents](12-agents.md): let Claude Desktop, Claude Code or a script look at your photos and, if you allow it, mark them, file them and import.
 
 ## The workflow in one minute
 
@@ -35,6 +36,7 @@ The three stages on the left rail follow a shoot from card to archive:
 - Nothing is moved or deleted until you review a plan and confirm it.
 - Dumped photos go to the Trash by default.
 - The Assistant, if you use it, can only propose changes. Nothing happens until you press Apply.
+- Other AI agents can only look unless you turn on **Let outside agents change things**, and even then they cannot delete photos for good or overwrite files.
 
 ## Status of this manual
 
