@@ -101,6 +101,31 @@ pub fn video_mime(ext: &str) -> &'static str {
 mod tests {
     use super::*;
 
+    /// A format the app handles must be named somewhere in the manual, so people can tell what is
+    /// supported. Extensions are matched whole-word, case-insensitively.
+    #[test]
+    fn every_format_extension_is_in_the_manual() {
+        let dir: std::path::PathBuf = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual");
+        let mut text: String = String::new();
+        for e in std::fs::read_dir(dir).unwrap() {
+            let p: std::path::PathBuf = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "md") {
+                text.push_str(&std::fs::read_to_string(p).unwrap().to_lowercase());
+                text.push('\n');
+            }
+        }
+        let words: std::collections::HashSet<&str> = text.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+        let mut missing: Vec<String> = Vec::new();
+        for f in FORMATS {
+            for ext in f.exts {
+                if !words.contains(ext) {
+                    missing.push(format!("{ext} ({})", f.name));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "formats the app knows but the manual never mentions: {missing:?}");
+    }
+
     #[test]
     fn every_extension_belongs_to_one_format() {
         let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();

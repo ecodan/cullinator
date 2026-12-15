@@ -50,7 +50,9 @@ pub struct State {
 #[derive(Default)]
 pub struct Assistant {
     pub state: Mutex<State>,
-    cancel: AtomicBool,
+    pub(super) cancel: AtomicBool,
+    /// The person's outside agent (ACP), kept for the whole chat so it remembers it; dropped by New chat.
+    pub(super) outside: Mutex<Option<(String, crate::agent::acp::AcpSession)>>,
 }
 
 pub struct Deps {
@@ -73,6 +75,7 @@ impl Assistant {
         let mut st = self.state.lock().unwrap();
         if !st.busy {
             *st = State { turn: st.turn, ..State::default() };
+            *self.outside.lock().unwrap() = None;
         }
     }
 
@@ -151,7 +154,7 @@ impl Assistant {
 
     /// The `<screen>` block: what the user is looking at, rebuilt every turn. Also saves
     /// `@current`, `@selected` and `@compare` as results the tools can use.
-    fn screen_block(&self, shoot: &Shoot, context: &Value) -> String {
+    pub(super) fn screen_block(&self, shoot: &Shoot, context: &Value) -> String {
         let strings = |k: &str| -> Vec<String> { context.get(k).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default() };
         let current: Option<String> = context.get("current").and_then(|v| v.as_str()).map(String::from);
         let selected: Vec<String> = strings("selected");
@@ -321,6 +324,7 @@ pub fn system_prompt(agent_prompt: &str, shoot: &Shoot) -> String {
             out += &format!("- {}\n", m.text);
         }
     }
+    out += &format!("\n\nThe manual (look things up with read_help; a section's id is its chapter's slug plus its anchor, e.g. 05-organize#four-lanes):\n{}", crate::help::contents());
     let items: Vec<Item> = shoot.items().into_iter().filter(|i| !i.gone).collect();
     let (done, total) = shoot.analysis_progress();
     out += &format!("\nThe open shoot has {} photos ({} hidden); {} of {} recognised on this Mac.", items.len(), items.iter().filter(|i| i.hidden).count(), done, total);

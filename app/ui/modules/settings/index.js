@@ -1,4 +1,5 @@
 // Settings: keyboard, appearance and language, files and safety, plugins.
+import { helpButton } from '../../core/ui.js';
 import { h, clear } from '../../core/dom.js';
 import { t, formatBytes } from '../../core/i18n.js';
 import { registerModule } from '../../core/registry.js';
@@ -6,10 +7,12 @@ import { listActions, keysFor, getOverrides, setOverrides, findConflicts, captur
 import { state, saveSettings } from '../../core/store.js';
 import { call } from '../../core/backend.js';
 import { flowOf, pinnedKey, pinnedDefault } from '../../core/flow.js';
+import { resetTour } from '../../core/tour.js';
 
 function mount(host) {
   const page = h('div', { class: 'page' });
   host.main.append(page);
+  host.toolbarEnd.append(helpButton('settings'));
   let search = '';
   let listening = null; // { id, index }
 
@@ -109,6 +112,13 @@ function mount(host) {
       h('p', { class: 'muted' }, t('settings.library_pinned.note')));
   }
 
+  function gettingStartedCard() {
+    return h('div', { class: 'section group', id: 'settings-getting-started' },
+      h('h2', {}, t('settings.getting_started')),
+      h('p', { class: 'muted' }, t('settings.getting_started.note')),
+      h('button', { class: 'btn', type: 'button', onclick: resetTour }, t('settings.getting_started.replay')));
+  }
+
   function filesCard() {
     const s = state.settings;
     const usage = h('span', { class: 'muted' }, t('settings.cache.measuring'));
@@ -146,6 +156,20 @@ function mount(host) {
       h('h3', {}, t('settings.assistant.memory')), list);
   }
 
+  function agentsCard() {
+    const s = state.settings;
+    return h('div', { class: 'section group', id: 'settings-agents' },
+      h('h2', {}, t('settings.agents.title')),
+      h('p', { class: 'muted' }, t('settings.agents.note')),
+      h('label', { class: 'check' },
+        h('input', { type: 'checkbox', checked: !!s.agents_may_change, onchange: (e) => saveSettings({ agents_may_change: e.target.checked }) }),
+        t('settings.agents.change')),
+      h('div', { class: 'notice' }, t('settings.agents.change.note')),
+      h('label', { class: 'field' }, t('settings.agents.outside'),
+        h('input', { type: 'text', value: s.outside_agent || '', placeholder: t('settings.agents.outside.hint'), onchange: (e) => saveSettings({ outside_agent: e.target.value.trim() }) })),
+      h('p', { class: 'muted' }, t('settings.agents.outside.note')));
+  }
+
   function pluginsCard() {
     const list = h('div', { class: 'section sub' }, h('span', { class: 'muted' }, t('settings.cache.measuring')));
     call('list_plugins').then(({ plugins, folder }) => {
@@ -175,7 +199,7 @@ function mount(host) {
   function draw() {
     clear(page).append(
       h('h1', {}, t('module.settings')),
-      appearanceCard(), cullingCard(), keyboardCard(), filesCard(), assistantCard(), pluginsCard());
+      appearanceCard(), cullingCard(), gettingStartedCard(), keyboardCard(), filesCard(), assistantCard(), agentsCard(), pluginsCard());
   }
   draw();
   return () => captureNextKey(null);

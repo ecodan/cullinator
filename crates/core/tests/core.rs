@@ -529,10 +529,12 @@ use std::collections::VecDeque;
 struct Scripted {
     replies: Mutex<VecDeque<Reply>>,
     seen: Mutex<Vec<String>>,
+    system: Mutex<String>,
 }
 
 impl Model for Scripted {
-    fn chat(&self, _system: &str, msgs: &[Msg], _tools: &[ToolDef]) -> anyhow::Result<Reply> {
+    fn chat(&self, system: &str, msgs: &[Msg], _tools: &[ToolDef]) -> anyhow::Result<Reply> {
+        *self.system.lock().unwrap() = system.to_string();
         let mut seen = self.seen.lock().unwrap();
         seen.clear();
         seen.extend(msgs.iter().filter_map(|m| if let Msg::Tool { content, .. } = m { Some(content.clone()) } else { None }));
@@ -545,7 +547,7 @@ fn call(name: &str, args: serde_json::Value) -> Call {
 }
 
 fn scripted(replies: Vec<Reply>) -> std::sync::Arc<Scripted> {
-    std::sync::Arc::new(Scripted { replies: Mutex::new(replies.into()), seen: Mutex::new(Vec::new()) })
+    std::sync::Arc::new(Scripted { replies: Mutex::new(replies.into()), seen: Mutex::new(Vec::new()), system: Mutex::new(String::new()) })
 }
 
 fn ask(core: &std::sync::Arc<Core>, text: &str) -> (u64, String) {
@@ -932,6 +934,33 @@ fn ask_on(core: &std::sync::Arc<Core>, text: &str, module: &str) -> (u64, String
 }
 
 #[test]
+fn assistant_reads_the_manual_and_its_prompt_carries_the_contents() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let section: String = "05-organize".to_string();
+    let model = scripted(vec![
+        Reply { text: String::new(), calls: vec![call("read_help", json!({ "id": section }))] },
+        Reply { text: "Read it.".into(), calls: vec![] },
+    ]);
+    core.set_model_for_tests(model.clone());
+    let (_turn, text, _events) = ask_on(&core, "how does Organize work?", "cull");
+    assert_eq!(text, "Read it.");
+    let want: String = cullinator_core::help::text(&section).unwrap().lines().nth(2).unwrap().to_string();
+    let seen: String = model.seen.lock().unwrap().join("\n");
+    assert!(seen.contains(want.trim()), "the tool result holds the manual's own text: {seen}");
+    let system: String = model.system.lock().unwrap().clone();
+    assert!(system.contains(&cullinator_core::help::contents()), "the prompt carries the contents even if the prompt file is overridden");
+    assert!(system.contains("read_help"));
+}
+
+#[test]
+fn latest_assistant_prompt_tells_the_model_to_read_the_manual() {
+    let (_g, _home) = isolated();
+    let p: String = cullinator_core::assistant::config::load_prompt("assistant", "latest").unwrap();
+    assert!(p.contains("read_help"), "{p}");
+}
+
+#[test]
 fn every_assistant_tool_answers_or_refuses_in_words() {
     let (_g, _home) = isolated();
     let (dir, core) = five_photo_shoot();
@@ -962,6 +991,9 @@ fn every_assistant_tool_answers_or_refuses_in_words() {
             call("propose_move", json!({ "result": "r3" })),
             call("remember", json!({ "text": "Files by season" })),
             call("remember", json!({})),
+            call("read_help", json!({ "query": "organize lanes" })),
+            call("read_help", json!({})),
+            call("read_help", json!({ "id": "no-such-page" })),
             call("nonsense", json!({})),
         ] },
         Reply { text: "Done.".into(), calls: vec![] },
@@ -971,7 +1003,7 @@ fn every_assistant_tool_answers_or_refuses_in_words() {
     assert_eq!(text, "Done.");
     let seen: String = model.seen.lock().unwrap().join("\n");
     for want in ["\"keep\":2", "folders_in_shoot", "\"total\":5", "\"total\":1", "no saved result", "no photo at nope.nef",
-        "\"total\":0", "compare needs at least two", "\"changed\":1", "mark must be keep", "dest is needed", "\"saved\":true", "text is needed", "no tool named nonsense"] {
+        "\"total\":0", "compare needs at least two", "\"changed\":1", "mark must be keep", "dest is needed", "\"saved\":true", "text is needed", "no tool named nonsense", "05-organize", "give a query or an id", "no help page named no-such-page"] {
         assert!(seen.contains(want), "missing {want:?} in\n{seen}");
     }
     assert!(seen.contains("not_yet_recognised") || seen.contains("content searches find nothing"), "a content search says recognition is not done: {seen}");
@@ -1551,4 +1583,538 @@ fn a_small_dng_preview_that_is_big_enough_is_not_decoded_again() {
     let before: u64 = cullinator_core::decode::requests_made();
     core.image("view", id, Some(512)).unwrap();
     assert_eq!(cullinator_core::decode::requests_made(), before, "the 800 px preview covers a 512 px view");
+}
+
+#[test]
+fn help_requests_work_without_a_folder() {
+    let (_guard, _home) = isolated();
+    let core: Arc<Core> = Core::new();
+    let idx: Value = core.handle(Request::HelpIndex).unwrap();
+    assert!(idx["video_url"].as_str().unwrap().starts_with("https://"));
+    assert_eq!(idx["panes"]["compare"], "03-culling#compare");
+    let page: Value = core.handle(Request::HelpPage { id: "03-culling#compare".into() }).unwrap();
+    assert!(page["html"].as_str().unwrap().contains("Compare"));
+    let hits: Value = core.handle(Request::HelpSearch { query: "superimpose".into() }).unwrap();
+    assert!(!hits.as_array().unwrap().is_empty());
+    assert!(core.handle(Request::HelpPage { id: "nope".into() }).is_err());
+}
+
+// ---------- outside agents: the tool layer ----------
+
+use cullinator_core::agent;
+
+fn allow_agents(core: &Arc<Core>) {
+    let mut s: cullinator_core::settings::Settings = serde_json::from_value(core.handle(Request::GetSettings).unwrap()["settings"].clone()).unwrap();
+    s.agents_may_change = true;
+    core.handle(Request::SaveSettings { settings: s }).unwrap();
+}
+
+#[test]
+fn agent_tools_are_classed_and_described() {
+    let defs: Vec<agent::tools::ToolDef> = agent::tools::defs();
+    let find = |n: &str| defs.iter().find(|d| d.name == n).unwrap_or_else(|| panic!("no tool {n}"));
+    for read in ["get_status", "get_scope", "list_photos", "get_photo", "read_help", "organize_plan", "organize_try", "organize_templates", "organize_status", "import_sources", "import_plan", "import_status"] {
+        assert!(!find(read).changes, "{read} only reads");
+    }
+    for change in ["open_folder", "set_marks", "set_stars", "organize_set_rules", "organize_run", "organize_cancel", "import_scan", "import_run", "import_cancel"] {
+        assert!(find(change).changes, "{change} changes things");
+    }
+    assert!(defs.iter().all(|d| !d.description.is_empty() && d.schema["type"] == "object"));
+    assert!(defs.iter().all(|d| d.name != "organize_delete"));
+}
+
+#[test]
+fn an_agent_can_look_but_not_change_until_the_switch_is_on() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let listed: Value = agent::tools::call(&core, "list_photos", &json!({})).unwrap();
+    assert_eq!(listed["total"], 5);
+    assert_eq!(listed["photos"].as_array().unwrap().len(), 5);
+    let refused: String = agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef"], "mark": "keep" })).unwrap_err();
+    assert!(refused.contains("Let outside agents change things"), "{refused}");
+    assert_eq!(by_name(&items(&core), "p0.nef")["mark"], "none");
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef", "p1.nef"], "mark": "keep" })).unwrap();
+    agent::tools::call(&core, "set_stars", &json!({ "paths": ["p0.nef"], "stars": 4 })).unwrap();
+    let all: Vec<Value> = items(&core);
+    assert_eq!(by_name(&all, "p0.nef")["mark"], "keep");
+    assert_eq!(by_name(&all, "p0.nef")["score"], 4);
+    assert_eq!(by_name(&all, "p1.nef")["score"], 0);
+    let one: Value = agent::tools::call(&core, "get_photo", &json!({ "path": "p0.nef" })).unwrap();
+    assert_eq!((one["mark"].as_str(), one["stars"].as_u64()), (Some("keep"), Some(4)));
+}
+
+#[test]
+fn the_photos_in_scope_are_what_the_grid_last_asked_for() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p2.nef", "p3.nef"], "mark": "dump" })).unwrap();
+    let everything: Value = agent::tools::call(&core, "get_scope", &json!({})).unwrap();
+    assert_eq!(everything["photos_in_scope"], 5);
+    core.handle(Request::Query { filter: Filter { status: "dump".into(), ..Filter::default() }, sort: Sort::default() }).unwrap();
+    let scope: Value = agent::tools::call(&core, "get_scope", &json!({})).unwrap();
+    assert_eq!(scope["filter"]["status"], "dump");
+    assert_eq!(scope["photos_in_scope"], 2);
+    let listed: Value = agent::tools::call(&core, "list_photos", &json!({})).unwrap();
+    assert_eq!(listed["total"], 2);
+    // An explicit filter overrides the scope for one call.
+    let others: Value = agent::tools::call(&core, "list_photos", &json!({ "filter": { "status": "unmarked" } })).unwrap();
+    assert_eq!(others["total"], 3);
+}
+
+#[test]
+fn photo_lists_are_paged_and_honest_about_what_is_left() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let page: Value = agent::tools::call(&core, "list_photos", &json!({ "limit": 2, "offset": 3 })).unwrap();
+    assert_eq!(page["photos"].as_array().unwrap().len(), 2);
+    assert_eq!(page["total"], 5);
+    assert_eq!(page["more"], 0);
+    let first: Value = agent::tools::call(&core, "list_photos", &json!({ "limit": 2 })).unwrap();
+    assert_eq!(first["more"], 3);
+}
+
+#[test]
+fn bad_tool_input_is_answered_in_words() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    allow_agents(&core);
+    assert!(agent::tools::call(&core, "nonesuch", &json!({})).unwrap_err().contains("no tool named"));
+    assert!(agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef"], "mark": "great" })).unwrap_err().contains("mark"));
+    assert!(agent::tools::call(&core, "set_marks", &json!({ "paths": ["missing.nef"], "mark": "keep" })).unwrap_err().contains("missing.nef"));
+    assert!(agent::tools::call(&core, "set_marks", &json!({ "mark": "keep" })).unwrap_err().contains("paths"));
+    assert!(agent::tools::call(&core, "set_stars", &json!({ "paths": ["p0.nef"], "stars": 9 })).unwrap_err().contains("0 to 5"));
+    assert!(agent::tools::call(&core, "get_photo", &json!({ "path": "missing.nef" })).unwrap_err().contains("missing.nef"));
+}
+
+fn wait_organized(core: &Arc<Core>) -> Value {
+    let start: Instant = Instant::now();
+    loop {
+        let s: Value = agent::tools::call(core, "organize_status", &json!({})).unwrap();
+        if s["running"] == false {
+            return s["last"].clone();
+        }
+        assert!(start.elapsed() < Duration::from_secs(30));
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn an_agent_sets_up_tries_and_runs_a_filing_plan_and_dumps_go_to_the_trash() {
+    let (_g, home) = isolated();
+    std::env::set_var("CULLINATOR_TRASH_DIR", home.path().join("trash"));
+    let (dir, core) = five_photo_shoot();
+    let kept = tempfile::tempdir().unwrap();
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef", "p1.nef"], "mark": "keep" })).unwrap();
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p2.nef"], "mark": "dump" })).unwrap();
+    let rules: Value = json!({ "name": "agent", "lanes": {
+        "keep": { "action": "folder", "folder": kept.path().to_str().unwrap() },
+        "dump": { "action": "trash" }, "skip": { "action": "leave" }, "unmarked": { "action": "leave" } } });
+    let events = core.subscribe();
+    agent::tools::call(&core, "organize_set_rules", &json!({ "rules": rules })).unwrap();
+    let shown: bool = std::iter::from_fn(|| events.try_recv().ok()).any(|e| matches!(e, cullinator_core::Event::OrganizeRules { .. }));
+    assert!(shown, "the Organize screen is told to show the rules");
+    let tried: Value = agent::tools::call(&core, "organize_try", &json!({ "rules": rules, "captured": "2025-01-01T10:00:00", "stars": 0, "ext": "nef" })).unwrap();
+    assert!(tried["problems"].as_array().unwrap().is_empty(), "{tried}");
+    let plan: Value = agent::tools::call(&core, "organize_plan", &json!({ "rules": rules })).unwrap();
+    assert_eq!((plan["to_file"].as_u64(), plan["dumps"].as_u64()), (Some(2), Some(1)), "{plan}");
+    assert!(dir.path().join("p0.nef").exists(), "a plan writes nothing");
+    // A count that is not the plan's is refused.
+    let wrong: String = agent::tools::call(&core, "organize_run", &json!({ "rules": rules, "to_file": 1, "dumps": 1 })).unwrap_err();
+    assert!(wrong.contains("changed"), "{wrong}");
+    agent::tools::call(&core, "organize_run", &json!({ "rules": rules, "to_file": 2, "dumps": 1 })).unwrap();
+    let out: Value = wait_organized(&core);
+    std::env::remove_var("CULLINATOR_TRASH_DIR");
+    assert_eq!((out["moved"].as_u64(), out["trashed"].as_u64()), (Some(2), Some(1)), "{out}");
+    assert!(kept.path().join("p0.nef").exists() && kept.path().join("p1.nef").exists());
+    assert!(!dir.path().join("p2.nef").exists() && home.path().join("trash/p2.nef").exists());
+    assert!(dir.path().join("p3.nef").exists());
+}
+
+#[test]
+fn an_agent_can_never_delete_for_good_or_overwrite() {
+    let (_g, _home) = isolated();
+    let (dir, core) = five_photo_shoot();
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef"], "mark": "dump" })).unwrap();
+    let rules: Value = json!({ "lanes": { "dump": { "action": "delete" } } });
+    for tool in ["organize_set_rules", "organize_run"] {
+        let refused: String = agent::tools::call(&core, tool, &json!({ "rules": rules, "to_file": 0, "dumps": 1 })).unwrap_err();
+        assert!(refused.contains("Deleting for good"), "{tool}: {refused}");
+    }
+    // The older shape: dumps follow the options.
+    let old: String = agent::tools::call(&core, "organize_run", &json!({ "rules": {}, "options": { "dumps": "permanent" }, "to_file": 0, "dumps": 1 })).unwrap_err();
+    assert!(old.contains("Deleting for good"), "{old}");
+    assert!(dir.path().join("p0.nef").exists());
+    let replace: String = agent::tools::call(&core, "organize_run", &json!({ "rules": { "lanes": { "keep": { "action": "folder", "folder": "kept" } } }, "options": { "on_conflict": "overwrite" }, "to_file": 0, "dumps": 0 })).unwrap_err();
+    assert!(replace.contains("Overwriting"), "{replace}");
+    let dest = tempfile::tempdir().unwrap();
+    let overwrite: String = agent::tools::call(&core, "import_run", &json!({ "options": { "dest": dest.path(), "on_conflict": "overwrite" } })).unwrap_err();
+    assert!(overwrite.contains("Overwriting"), "{overwrite}");
+    // Turning the switch off again closes every changing tool.
+    let mut s: cullinator_core::settings::Settings = serde_json::from_value(core.handle(Request::GetSettings).unwrap()["settings"].clone()).unwrap();
+    s.agents_may_change = false;
+    core.handle(Request::SaveSettings { settings: s }).unwrap();
+    assert!(agent::tools::call(&core, "organize_run", &json!({ "rules": rules, "to_file": 0, "dumps": 0 })).unwrap_err().contains("switched off"));
+}
+
+fn wait_import(core: &Arc<Core>) -> Value {
+    let start: Instant = Instant::now();
+    loop {
+        let s: Value = agent::tools::call(core, "import_status", &json!({})).unwrap();
+        if s["scanning"] == false && s["running"] == false && !(s["summary"].is_null() && s["last"].is_null()) {
+            return s;
+        }
+        assert!(start.elapsed() < Duration::from_secs(30), "{s}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn an_agent_drives_an_import_with_renaming_and_the_source_is_never_touched() {
+    let (_g, _home) = isolated();
+    let core: Arc<Core> = Core::new();
+    allow_agents(&core);
+    let card = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    let jpeg: Vec<u8> = make_jpeg(64, 48);
+    for (n, when) in [("IMG_0001.NEF", "2025:09:03 10:00:00"), ("IMG_0002.NEF", "2025:09:03 10:00:05")] {
+        put(&card.path().join("DCIM/100NIKON").join(n), &make_raw(&jpeg, 1, when));
+    }
+    agent::tools::call(&core, "import_scan", &json!({ "source": card.path() })).unwrap();
+    let scanned: Value = wait_import(&core);
+    assert!(!scanned["summary"].is_null(), "{scanned}");
+    let options: Value = json!({ "dest": dest.path(), "pattern": "{date}-{seq}", "subfolder": "{year}" });
+    let plan: Value = agent::tools::call(&core, "import_plan", &json!({ "options": options })).unwrap();
+    assert!(plan.to_string().contains("2025"), "{plan}");
+    assert!(std::fs::read_dir(dest.path()).unwrap().next().is_none(), "a plan writes nothing");
+    agent::tools::call(&core, "import_run", &json!({ "options": options })).unwrap();
+    let done: Value = wait_import(&core);
+    assert!(!done["last"].is_null(), "{done}");
+    let copied: Vec<PathBuf> = walk(dest.path());
+    assert_eq!(copied.iter().filter(|p| p.extension().map(|e| e == "nef" || e == "NEF").unwrap_or(false)).count(), 2, "{copied:?}");
+    assert!(copied.iter().all(|p| !p.to_string_lossy().contains("IMG_000")), "renamed by the pattern: {copied:?}");
+    assert!(card.path().join("DCIM/100NIKON/IMG_0001.NEF").exists());
+}
+
+
+// ---------- MCP ----------
+
+fn rpc(core: &Arc<Core>, v: Value) -> Option<Value> {
+    agent::mcp::handle(core, &v.to_string()).map(|s| serde_json::from_str(&s).unwrap())
+}
+
+#[test]
+fn mcp_server_speaks_json_rpc_and_lists_the_tools() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let init: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": { "name": "t", "version": "1" } } })).unwrap();
+    assert_eq!(init["id"], 1);
+    assert_eq!(init["result"]["serverInfo"]["name"], "cullinator");
+    assert!(init["result"]["capabilities"]["tools"].is_object());
+    assert!(rpc(&core, json!({ "jsonrpc": "2.0", "method": "notifications/initialized" })).is_none(), "a notification gets no answer");
+    assert_eq!(rpc(&core, json!({ "jsonrpc": "2.0", "id": "x", "method": "ping" })).unwrap()["result"], json!({}));
+    let list: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).unwrap();
+    let tools: &Vec<Value> = list["result"]["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), agent::tools::defs().len());
+    let set_marks: &Value = tools.iter().find(|t| t["name"] == "set_marks").unwrap();
+    assert_eq!(set_marks["annotations"]["readOnlyHint"], false);
+    assert_eq!(set_marks["inputSchema"]["type"], "object");
+    assert_eq!(tools.iter().find(|t| t["name"] == "list_photos").unwrap()["annotations"]["readOnlyHint"], true);
+}
+
+#[test]
+fn mcp_tool_calls_return_text_and_errors_come_back_as_tool_errors() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let ok: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "list_photos", "arguments": { "limit": 1 } } })).unwrap();
+    assert_eq!(ok["result"]["isError"], false);
+    let body: Value = serde_json::from_str(ok["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(body["total"], 5);
+    let off: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": { "name": "set_marks", "arguments": { "paths": ["p0.nef"], "mark": "keep" } } })).unwrap();
+    assert_eq!(off["result"]["isError"], true);
+    assert!(off["result"]["content"][0]["text"].as_str().unwrap().contains("Let outside agents change things"));
+    assert!(off.get("error").is_none(), "a refused tool is a tool error, not a protocol error");
+    let unknown: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": { "name": "nope" } })).unwrap();
+    assert_eq!(unknown["result"]["isError"], true);
+}
+
+#[test]
+fn mcp_bad_input_is_a_json_rpc_error_not_a_crash() {
+    let (_g, _home) = isolated();
+    let core: Arc<Core> = Core::new();
+    let garbage: Value = serde_json::from_str(&agent::mcp::handle(&core, "{not json").unwrap()).unwrap();
+    assert_eq!(garbage["error"]["code"], -32700);
+    assert!(garbage["id"].is_null());
+    let missing: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 9, "method": "no/such" })).unwrap();
+    assert_eq!(missing["error"]["code"], -32601);
+    let no_params: Value = rpc(&core, json!({ "jsonrpc": "2.0", "id": 10, "method": "tools/call" })).unwrap();
+    assert_eq!(no_params["error"]["code"], -32602);
+    assert!(rpc(&core, json!({ "jsonrpc": "2.0", "method": "no/such" })).is_none(), "unknown notifications are ignored");
+    assert!(agent::mcp::handle(&core, "").is_none(), "a blank line is nothing");
+    let batch: Value = serde_json::from_str(&agent::mcp::handle(&core, "[]").unwrap()).unwrap();
+    assert_eq!(batch["error"]["code"], -32600);
+}
+
+// ---------- the link between an agent's process and the running app ----------
+
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+
+fn ask_line(stream: &mut UnixStream, v: Value) -> Value {
+    writeln!(stream, "{v}").unwrap();
+    let mut reply = String::new();
+    BufReader::new(stream.try_clone().unwrap()).read_line(&mut reply).unwrap();
+    serde_json::from_str(&reply).unwrap()
+}
+
+#[test]
+fn the_running_app_answers_agents_on_a_private_socket() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    agent::link::serve_socket(core.clone()).unwrap();
+    let path: PathBuf = agent::link::socket_path();
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600, "only this user may connect");
+    let mut c: UnixStream = agent::link::connect_running().expect("the app is listening");
+    let listed: Value = ask_line(&mut c, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "list_photos", "arguments": {} } }));
+    let body: Value = serde_json::from_str(listed["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(body["total"], 5, "the agent sees the folder the app has open");
+    // A second app instance does not take the socket over.
+    assert!(agent::link::serve_socket(Core::new()).is_err());
+}
+
+#[test]
+fn a_stale_socket_file_is_replaced_and_not_mistaken_for_a_running_app() {
+    let (_g, _home) = isolated();
+    let path: PathBuf = agent::link::socket_path();
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    drop(std::os::unix::net::UnixListener::bind(&path).unwrap()); // a crashed app leaves this behind
+    assert!(path.exists());
+    assert!(agent::link::connect_running().is_none(), "nobody is listening");
+    let core: Arc<Core> = Core::new();
+    agent::link::serve_socket(core).unwrap();
+    assert!(agent::link::connect_running().is_some());
+}
+
+#[test]
+fn with_no_app_running_the_stdio_loop_owns_a_core_and_answers_line_by_line() {
+    let (_g, _home) = isolated();
+    let dir = tempfile::tempdir().unwrap();
+    put(&dir.path().join("a.nef"), &make_raw(&make_jpeg(64, 48), 1, "2025:01:01 10:00:00"));
+    let input: String = [
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {} }),
+        json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "get_status", "arguments": {} } }),
+    ].iter().map(|v| format!("{v}\n")).collect();
+    let mut out: Vec<u8> = Vec::new();
+    agent::link::serve_own_core(Some(dir.path().to_str().unwrap()), std::io::Cursor::new(input), &mut out).unwrap();
+    let replies: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+    assert_eq!(replies.len(), 2, "the notification got no answer");
+    let status: Value = serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(status["open"], true);
+}
+
+// ---------- ACP: hosting an outside agent ----------
+
+use cullinator_core::agent::acp::{AcpSession, McpCommand, Update};
+use std::sync::atomic::AtomicBool;
+
+fn fake_agent_command() -> String {
+    format!("python3 {}", Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_acp_agent.py").display())
+}
+
+fn start_fake(command: &str) -> Result<AcpSession, String> {
+    let mcp: McpCommand = McpCommand { command: "/path/to/cullinator".into(), args: vec!["mcp".into()], home: Some("/tmp/h".into()) };
+    AcpSession::start(command, Path::new("/tmp"), &mcp, &AtomicBool::new(false)).map_err(|e| format!("{e:#}"))
+}
+
+fn prompt(session: &mut AcpSession, text: &str) -> (Result<String, String>, Vec<Update>) {
+    let mut seen: Vec<Update> = Vec::new();
+    let cancel: AtomicBool = AtomicBool::new(false);
+    let out = session.prompt(text, &mut |u| seen.push(u), &cancel).map_err(|e| format!("{e:#}"));
+    (out, seen)
+}
+
+#[test]
+fn an_acp_agent_streams_its_answer_and_is_given_cullinators_tools() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    assert_eq!(s.agent_name(), "fake-agent");
+    let (reply, seen) = prompt(&mut s, "hello");
+    assert_eq!(reply.unwrap(), "Hi there");
+    assert!(seen.iter().any(|u| matches!(u, Update::Text(t) if t == "Hi ")), "the text streams in pieces");
+    let (reply, _) = prompt(&mut s, "mcp please");
+    let servers: Value = serde_json::from_str(&reply.unwrap()).unwrap();
+    assert_eq!(servers[0]["name"], "cullinator");
+    assert_eq!(servers[0]["command"], "/path/to/cullinator");
+    assert_eq!(servers[0]["args"], json!(["mcp"]));
+    assert_eq!(servers[0]["env"], json!([{ "name": "CULLINATOR_HOME", "value": "/tmp/h" }]));
+}
+
+#[test]
+fn only_cullinators_own_tools_are_approved_and_everything_else_is_declined() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    let (reply, seen) = prompt(&mut s, "tool");
+    assert_eq!(reply.unwrap(), "ours:\"yes\";theirs:\"no\"");
+    assert!(seen.iter().any(|u| matches!(u, Update::Tool(t) if t.contains("list_photos"))));
+    assert!(seen.iter().any(|u| matches!(u, Update::Declined(t) if t.contains("rm -rf"))), "a declined request is shown to the person");
+}
+
+#[test]
+fn a_permission_request_that_merely_mentions_cullinator_is_declined() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    let (reply, seen) = prompt(&mut s, "spoof");
+    assert_eq!(reply.unwrap(), "a:\"no\";b:\"no\";c:\"no\";d:\"yes\"", "only the exact names of Cullinator's tools, and never an edit or command");
+    assert_eq!(seen.iter().filter(|u| matches!(u, Update::Declined(_))).count(), 3);
+}
+
+#[test]
+fn an_outside_agent_that_never_answers_is_given_up_on_and_stop_works_while_starting() {
+    let started: Instant = Instant::now();
+    let mcp: McpCommand = McpCommand { command: "x".into(), args: vec![], home: None };
+    let never: AtomicBool = AtomicBool::new(false);
+    let err: String = AcpSession::start_within("sleep 30", Path::new("/tmp"), &mcp, &never, Duration::from_millis(400)).err().map(|e| format!("{e:#}")).unwrap_or_default();
+    assert!(err.contains("did not answer"), "{err}");
+    assert!(started.elapsed() < Duration::from_secs(5));
+    let stop: AtomicBool = AtomicBool::new(true);
+    let started: Instant = Instant::now();
+    assert!(AcpSession::start_within("sleep 30", Path::new("/tmp"), &mcp, &stop, Duration::from_secs(20)).is_err());
+    assert!(started.elapsed() < Duration::from_secs(5), "Stop ends a start that is waiting");
+}
+
+#[test]
+fn an_acp_agent_gets_no_file_or_terminal_access_and_refusals_and_deaths_are_reported() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    assert_eq!(prompt(&mut s, "fs").0.unwrap(), "fs-error");
+    let refusal: String = prompt(&mut s, "refuse").0.unwrap_err();
+    assert!(refusal.contains("declined"), "{refusal}");
+    let dead: String = prompt(&mut s, "die").0.unwrap_err();
+    assert!(dead.contains("stopped"), "{dead}");
+    assert!(start_fake("definitely-not-a-command-xyz").is_err());
+}
+
+#[test]
+fn stop_cancels_the_agents_turn() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    let cancel: std::sync::Arc<AtomicBool> = std::sync::Arc::new(AtomicBool::new(false));
+    let flag: std::sync::Arc<AtomicBool> = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    let started: Instant = Instant::now();
+    let out: String = s.prompt("slow", &mut |_| {}, &cancel).unwrap();
+    assert_eq!(out, "Stopped.");
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+fn use_outside_agent(core: &Arc<Core>, command: &str) {
+    let mut s: cullinator_core::settings::Settings = serde_json::from_value(core.handle(Request::GetSettings).unwrap()["settings"].clone()).unwrap();
+    s.outside_agent = command.to_string();
+    core.handle(Request::SaveSettings { settings: s }).unwrap();
+}
+
+/// Everything the Assistant announces until the turn ends.
+fn turn_events(rx: &std::sync::mpsc::Receiver<cullinator_core::Event>) -> Vec<cullinator_core::Event> {
+    let mut out: Vec<cullinator_core::Event> = Vec::new();
+    let start: Instant = Instant::now();
+    while start.elapsed() < Duration::from_secs(30) {
+        if let Ok(e) = rx.recv_timeout(Duration::from_millis(100)) {
+            let done: bool = matches!(e, cullinator_core::Event::AssistantDone { .. } | cullinator_core::Event::AssistantError { .. });
+            if matches!(e, cullinator_core::Event::AssistantText { .. } | cullinator_core::Event::AssistantTool { .. } | cullinator_core::Event::AssistantDone { .. } | cullinator_core::Event::AssistantError { .. }) {
+                out.push(e);
+            }
+            if done {
+                break;
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_assistant_panel_can_run_its_turns_through_an_outside_agent() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    use_outside_agent(&core, &fake_agent_command());
+    let status: Value = core.handle(Request::AssistantStatus).unwrap();
+    assert_eq!(status["configured"], true, "no provider key is needed when an outside agent is set");
+    let rx = core.subscribe();
+    core.handle(Request::AssistantSend { text: "hello".into(), context: json!({ "module": "cull" }) }).unwrap();
+    let events = turn_events(&rx);
+    assert!(events.iter().any(|e| matches!(e, cullinator_core::Event::AssistantText { text, .. } if text == "Hi there")), "{events:?}");
+    assert!(matches!(events.last(), Some(cullinator_core::Event::AssistantDone { text, .. }) if text == "Hi there"), "{events:?}");
+    let transcript: Value = core.handle(Request::AssistantTranscript).unwrap();
+    let roles: Vec<&str> = transcript["transcript"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+    assert_eq!(roles, vec!["user", "assistant"]);
+    // Its tool use and refused requests show as steps, and tool text splits the answer.
+    core.handle(Request::AssistantSend { text: "tool".into(), context: json!({}) }).unwrap();
+    let events = turn_events(&rx);
+    let steps: Vec<String> = events.iter().filter_map(|e| match e { cullinator_core::Event::AssistantTool { summary, .. } => Some(summary.clone()), _ => None }).collect();
+    assert!(steps.iter().any(|s| s.contains("list_photos")), "{steps:?}");
+    assert!(steps.iter().any(|s| s.contains("Declined") && s.contains("rm -rf")), "{steps:?}");
+    // New chat ends the agent's session; the next message starts a fresh one.
+    core.handle(Request::AssistantReset).unwrap();
+    core.handle(Request::AssistantSend { text: "hello".into(), context: json!({}) }).unwrap();
+    assert!(matches!(turn_events(&rx).last(), Some(cullinator_core::Event::AssistantDone { .. })));
+}
+
+#[test]
+fn an_outside_agent_that_will_not_start_or_dies_is_reported_and_recovers() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let rx = core.subscribe();
+    use_outside_agent(&core, "definitely-not-a-command-xyz");
+    core.handle(Request::AssistantSend { text: "hello".into(), context: json!({}) }).unwrap();
+    assert!(matches!(turn_events(&rx).last(), Some(cullinator_core::Event::AssistantError { .. })));
+    use_outside_agent(&core, &fake_agent_command());
+    core.handle(Request::AssistantSend { text: "die".into(), context: json!({}) }).unwrap();
+    let events = turn_events(&rx);
+    assert!(matches!(events.last(), Some(cullinator_core::Event::AssistantError { message, .. }) if message.contains("stopped")), "{events:?}");
+    // The next message starts the agent again.
+    core.handle(Request::AssistantSend { text: "hello".into(), context: json!({}) }).unwrap();
+    assert!(matches!(turn_events(&rx).last(), Some(cullinator_core::Event::AssistantDone { .. })));
+}
+
+#[test]
+fn looking_at_a_plan_or_a_card_does_not_change_what_the_person_has_on_screen() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let mine: Value = json!({ "name": "mine", "lanes": { "keep": { "action": "folder", "folder": "kept" } } });
+    let mut s: cullinator_core::settings::Settings = serde_json::from_value(core.handle(Request::GetSettings).unwrap()["settings"].clone()).unwrap();
+    s.organize_draft = serde_json::from_value(mine.clone()).unwrap();
+    core.handle(Request::SaveSettings { settings: s }).unwrap();
+    let before: String = std::fs::read_to_string(cullinator_core::settings::settings_path()).unwrap();
+    agent::tools::call(&core, "organize_plan", &json!({ "rules": { "name": "theirs", "lanes": { "dump": { "action": "trash" } } } })).unwrap();
+    assert_eq!(std::fs::read_to_string(cullinator_core::settings::settings_path()).unwrap(), before, "a plan must not rewrite the person's saved rules or settings");
+    // Reading a card replaces the Import screen's scan, so it needs the switch.
+    let card = tempfile::tempdir().unwrap();
+    assert!(agent::tools::call(&core, "import_scan", &json!({ "source": card.path() })).unwrap_err().contains("switched off"));
+}
+
+#[test]
+fn the_switch_is_read_fresh_so_turning_it_off_stops_a_running_agent() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef"], "mark": "keep" })).unwrap();
+    // Another process (the app) turns it off in the settings file; this core was loaded before.
+    let mut file: cullinator_core::settings::Settings = cullinator_core::settings::Settings::load();
+    file.agents_may_change = false;
+    file.save().unwrap();
+    assert!(agent::tools::call(&core, "set_marks", &json!({ "paths": ["p1.nef"], "mark": "keep" })).unwrap_err().contains("switched off"));
+}
+
+#[test]
+fn the_scope_remembers_the_grids_sort_and_starts_over_in_a_new_folder() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    core.handle(Request::Query { filter: Filter { status: "keep".into(), ..Filter::default() }, sort: Sort::default() }).unwrap();
+    assert_eq!(agent::tools::call(&core, "get_scope", &json!({})).unwrap()["filter"]["status"], "keep");
+    let other = tempfile::tempdir().unwrap();
+    put(&other.path().join("z.nef"), &make_raw(&make_jpeg(64, 48), 1, "2025:01:01 10:00:00"));
+    open(&core, other.path());
+    assert_eq!(agent::tools::call(&core, "get_scope", &json!({})).unwrap()["filter"]["status"], "", "the old folder's filter does not follow");
 }

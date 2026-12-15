@@ -1,0 +1,5 @@
+[
+  {"calls": [{"name": "find_photos", "args": {"mark": "unmarked", "captured_to": "2026-12-12T08:59"}}]},
+  {"calls": [{"name": "propose_marks", "args": {"result": "r1", "mark": "dump"}}]},
+  {"text": "I'll dump the unmarked photos from before 9 am."}
+]

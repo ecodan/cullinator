@@ -19,6 +19,19 @@ fn pick_folder(app: tauri::AppHandle) -> Option<String> {
     app.dialog().file().blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
 }
 
+/// Opens an `https://` address in the default browser. Anything else is refused: the UI may be
+/// showing manual text or a plugin's, and must not be able to launch other things.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    if !cullinator_core::help::is_openable_url(&url) {
+        return Err("only https:// addresses can be opened".into());
+    }
+    let mut child: std::process::Child = std::process::Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    // `open` returns at once; waiting off-thread reaps it so no zombie is left behind.
+    std::thread::spawn(move || { let _ = child.wait(); });
+    Ok(())
+}
+
 /// Lets the UI report problems to the terminal the app was started from.
 #[tauri::command]
 fn ui_log(message: String) {
@@ -86,7 +99,20 @@ fn serve(core: &Core, path: &str) -> Result<(Vec<u8>, &'static str), String> {
 }
 
 fn main() {
+    // `cullinator mcp [folder]` is the stdio tool server for other AI agents (the same as `cull mcp`).
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        let folder: Option<String> = std::env::args().nth(2);
+        if let Err(e) = cullinator_core::agent::link::run_stdio(folder.as_deref()) {
+            eprintln!("cullinator: {e:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let core: Arc<Core> = Core::new();
+    // Agents reach this running app through a private socket, so they see what the person sees.
+    if let Err(e) = cullinator_core::agent::link::serve_socket(core.clone()) {
+        eprintln!("cullinator: agents cannot connect: {e:#}");
+    }
     if let Some(folder) = std::env::args().nth(1) {
         match std::fs::canonicalize(&folder) {
             Ok(abs) => {
@@ -128,7 +154,7 @@ fn main() {
                 responder.respond(response);
             });
         })
-        .invoke_handler(tauri::generate_handler![api, pick_folder, ui_log])
+        .invoke_handler(tauri::generate_handler![api, pick_folder, open_url, ui_log])
         .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_focus();

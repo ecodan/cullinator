@@ -335,3 +335,115 @@ fn edit_command_rotates_and_shows() {
     assert!(!out.status.success() && text(&out).contains("--rotate"), "{}", text(&out));
     assert!(!cull(home.path(), &["edit", folder, "a.jpg"]).status.success(), "nothing to do is an error");
 }
+
+#[test]
+fn docs_lists_shows_and_searches() {
+    let home = tempfile::tempdir().unwrap();
+    let out = cull(home.path(), &["docs"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(text(&out).contains("03-culling#compare"), "{}", text(&out));
+    let out = cull(home.path(), &["docs", "03-culling#compare"]);
+    assert!(out.status.success() && text(&out).contains("Compare"), "{}", text(&out));
+    let out = cull(home.path(), &["docs", "--search", "superimpose"]);
+    assert!(out.status.success() && text(&out).contains("03-culling#superimpose"), "{}", text(&out));
+    let out = cull(home.path(), &["docs", "--search", "superimpose", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(!v.as_array().unwrap().is_empty());
+    let out = cull(home.path(), &["docs", "nope"]);
+    assert_eq!(out.status.code(), Some(2), "{}", text(&out));
+}
+
+#[test]
+fn docs_version_prints_the_manual_hash() {
+    let home = tempfile::tempdir().unwrap();
+    let out = cull(home.path(), &["docs", "--version"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let printed: String = text(&out).trim().to_string();
+    assert_eq!(printed.len(), 64, "{printed}");
+    assert!(printed.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()), "{printed}");
+    let out = cull(home.path(), &["docs", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["manual_hash"], printed.as_str());
+}
+
+fn mcp_session(home: &Path, args: &[&str], messages: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    use std::io::Write;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_cull"))
+        .env("CULLINATOR_HOME", home)
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        for m in messages {
+            writeln!(stdin, "{m}").unwrap();
+        }
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{}", text(&out));
+    String::from_utf8_lossy(&out.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+}
+
+fn tool(id: u32, name: &str, args: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": name, "arguments": args } })
+}
+
+fn tool_text(reply: &serde_json::Value) -> serde_json::Value {
+    serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap_or("null")).unwrap_or(serde_json::Value::Null)
+}
+
+#[test]
+fn cull_mcp_serves_a_folder_over_stdio_and_keeps_the_switch_off_until_asked() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["a.jpg", "b.jpg"] {
+        std::fs::write(dir.path().join(name), make_jpeg()).unwrap();
+    }
+    let replies = mcp_session(home.path(), &["mcp", dir.path().to_str().unwrap()], &[
+        serde_json::json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }),
+        serde_json::json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        tool(2, "list_photos", serde_json::json!({})),
+        tool(3, "set_marks", serde_json::json!({ "paths": ["a.jpg"], "mark": "keep" })),
+    ]);
+    assert_eq!(replies.len(), 3, "the notification is not answered");
+    assert_eq!(tool_text(&replies[1])["total"], 2);
+    assert_eq!(replies[2]["result"]["isError"], true);
+    assert!(replies[2]["result"]["content"][0]["text"].as_str().unwrap().contains("Let outside agents change things"));
+    // The person turns the switch on; the same command can then change marks.
+    let path = home.path().join("support/settings.json");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, serde_json::json!({ "agents_may_change": true }).to_string()).unwrap();
+    let replies = mcp_session(home.path(), &["mcp", dir.path().to_str().unwrap()], &[tool(1, "set_marks", serde_json::json!({ "paths": ["a.jpg"], "mark": "keep" }))]);
+    assert_eq!(replies[0]["result"]["isError"], false, "{}", replies[0]);
+    let out = cull(home.path(), &["list", dir.path().to_str().unwrap(), "--status", "keep"]);
+    assert!(text(&out).contains("a.jpg"));
+}
+
+#[test]
+fn cull_mcp_talks_to_a_running_server_and_sees_its_open_folder() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.jpg"), make_jpeg()).unwrap();
+    let mut server = Command::new(env!("CARGO_BIN_EXE_cull"))
+        .env("CULLINATOR_HOME", home.path())
+        .args(["serve", dir.path().to_str().unwrap(), "--port", "47391"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let socket = home.path().join("support/agent.sock");
+    for _ in 0..200 {
+        if socket.exists() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    // No folder is given: whatever the running server has open is what the agent sees.
+    let replies = mcp_session(home.path(), &["mcp"], &[tool(1, "get_status", serde_json::json!({}))]);
+    let _ = server.kill();
+    let _ = server.wait();
+    assert_eq!(tool_text(&replies[0])["open"], true, "{}", replies[0]);
+}

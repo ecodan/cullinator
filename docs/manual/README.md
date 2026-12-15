@@ -17,6 +17,7 @@ This manual is for photographers. You do not need to know how to program. A few 
 9. [The command line (`cull`)](09-command-line.md): every command, with examples.
 10. [Troubleshooting and FAQ](10-troubleshooting.md)
 11. [Extending Cullinator with plugins](11-extending.md)
+12. [Other AI agents](12-agents.md): let Claude Desktop, Claude Code or a script look at your photos and, if you allow it, mark them, file them and import.
 
 ## The workflow in one minute
 
@@ -32,15 +33,18 @@ The three stages on the left rail follow a shoot from card to archive:
 
 - Cullinator never changes the contents of a photo file.
 - Importing only reads the card. It never erases or writes to it.
-- Nothing is moved or deleted until you review a plan and confirm it.
+- Nothing is moved or deleted until you review a plan and confirm it, unless you have allowed outside agents to change things (see below).
 - Dumped photos go to the Trash by default.
-- The Assistant, if you use it, can only propose changes. Nothing happens until you press Apply.
+- The Assistant, if you use it with an AI model, can only propose changes. Nothing happens until you press Apply. (If you point it at an outside agent, that agent's own rules apply: see chapter 12.)
+- Other AI agents can only look unless you turn on **Let outside agents change things**, and even then they cannot delete photos for good or overwrite files.
 
 ## Status of this manual
 
-This manual describes what the app and the `cull` command do today. A few things have not yet been checked against real equipment, and they are marked **not yet verified** where they come up:
+This manual describes what the app and the `cull` command do today. A few things have not yet been checked against real equipment, and the chapters say so where they come up:
 
 - Canon CR3 files (no sample file has been tested yet).
 - Which photo editors honour the quick-edit values and star ratings that Cullinator writes into `.xmp` files.
 - The Assistant with a real cloud model (it has been tested with scripted answers and, optionally, with a local Ollama model).
 - Importing from a real card reader (it has been tested with synthetic cards and copies of a folder).
+- HEIC, iPhone ProRAW DNG and Live Photos (tested with synthetic files only, not files from a phone or camera).
+- Outside agents: `cull mcp` and the Assistant's outside-agent link have been tested with scripted clients and a stand-in agent, not a real one (chapter 12).

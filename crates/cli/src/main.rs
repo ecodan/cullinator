@@ -43,8 +43,18 @@ USAGE
       Copy photos and video from a card or folder into <folder>, renamed and verified.
       --dry-run prints what would happen and writes nothing. Existing files are never replaced
       unless --on-conflict overwrite. The source is only read. Exit code 1 if anything failed.
+  cull docs [<page>] [--search <words>] [--json] [--version]
+      Read the user manual: no page lists the chapters and their sections; a page id such as
+      03-culling or 03-culling#compare prints it; --search finds sections by words;
+      --version prints the manual's SHA-256, to prove a build carries the repository's manual.
   cull serve [folder] [--port 4173] [--ui <dir>]
       Serve the web UI on http://127.0.0.1:<port> (this computer only).
+  cull mcp [folder]
+      Let another AI agent (Claude Desktop, Claude Code, a script) use Cullinator over the Model
+      Context Protocol on stdin/stdout. If the Cullinator app (or `cull serve`) is running it
+      talks to that one, so the agent sees the same open folder; otherwise it opens <folder>
+      itself. Looking is always allowed; changing marks, stars, Organize and Import needs
+      \"Let outside agents change things\" in Settings. Nothing is ever deleted or overwritten.
 
 No command modifies a photo file. Only `organize` (and an applied Assistant proposal) moves or removes photos.";
 
@@ -59,7 +69,7 @@ struct Args {
 }
 
 /// Flags that take a value; everything else starting with `--` is a switch.
-const VALUE_FLAGS: [&str; 26] = ["--rotate", "--exposure", "--crop", "--angle", "--dumps-folder", "--about", "--status", "--min-score", "--sort", "--score", "--port", "--ui", "--to", "--also", "--pattern", "--subfolder", "--text", "--rules", "--root", "--dumps", "--on-conflict", "--shift", "--creator", "--rights", "--description", "--keyword"];
+const VALUE_FLAGS: [&str; 27] = ["--search", "--rotate", "--exposure", "--crop", "--angle", "--dumps-folder", "--about", "--status", "--min-score", "--sort", "--score", "--port", "--ui", "--to", "--also", "--pattern", "--subfolder", "--text", "--rules", "--root", "--dumps", "--on-conflict", "--shift", "--creator", "--rights", "--description", "--keyword"];
 
 fn parse(args: Vec<String>) -> Args {
     let mut out: Args = Args { positional: Vec::new(), flags: Vec::new() };
@@ -131,6 +141,11 @@ fn main() {
     // Asking for help must never run the command (`serve --help` used to start a server).
     if args.has("--help") || args.positional.iter().any(|p| p == "-h") {
         println!("{USAGE}");
+        return;
+    }
+    if command == "mcp" {
+        let folder: Option<String> = args.positional.first().map(|f| std::fs::canonicalize(f).unwrap_or_else(|e| fail(&format!("{f}: {e}"))).to_string_lossy().into_owned());
+        cullinator_core::agent::link::run_stdio(folder.as_deref()).unwrap_or_else(|e| fail(&format!("{e:#}")));
         return;
     }
     let core: Arc<Core> = Core::new();
@@ -281,6 +296,43 @@ fn main() {
                 _ => println!("{}", if r["forgot"] == true { "forgotten" } else { "no such entry" }),
             }
         }
+        "docs" => {
+            let json_out: bool = args.has("--json");
+            if args.has("--version") {
+                println!("{}", cullinator_core::help::manual_hash());
+                return;
+            }
+            if let Some(q) = args.value("--search") {
+                let hits: Vec<Value> = cullinator_core::help::search(q);
+                if json_out {
+                    println!("{}", json!(hits));
+                } else if hits.is_empty() {
+                    println!("nothing found for \"{q}\"");
+                } else {
+                    for h in &hits {
+                        println!("{}  {}  {}", h["id"].as_str().unwrap_or(""), h["title"].as_str().unwrap_or(""), h["snippet"].as_str().unwrap_or(""));
+                    }
+                }
+            } else if let Some(id) = args.positional.first() {
+                if json_out {
+                    println!("{}", cullinator_core::help::page(id).unwrap_or_else(|e| fail(&e)));
+                } else {
+                    println!("{}", cullinator_core::help::text(id).unwrap_or_else(|e| fail(&e)));
+                }
+            } else {
+                let idx: Value = cullinator_core::help::index();
+                if json_out {
+                    println!("{idx}");
+                } else {
+                    for ch in idx["chapters"].as_array().into_iter().flatten() {
+                        println!("{}  {}", ch["slug"].as_str().unwrap_or(""), ch["title"].as_str().unwrap_or(""));
+                        for sec in ch["sections"].as_array().into_iter().flatten() {
+                            println!("    {}  {}", sec["id"].as_str().unwrap_or(""), sec["title"].as_str().unwrap_or(""));
+                        }
+                    }
+                }
+            }
+        }
         "serve" => {
             let port: u16 = args.number("--port").unwrap_or(4173) as u16;
             let ui: PathBuf = match args.value("--ui") {
@@ -293,6 +345,10 @@ fn main() {
             if let Some(folder) = args.positional.first() {
                 let abs: PathBuf = std::fs::canonicalize(folder).unwrap_or_else(|e| fail(&format!("{folder}: {e}")));
                 call(&core, Request::OpenFolder { path: abs.to_string_lossy().into_owned() });
+            }
+            // Agents (`cull mcp`) reach this core too, so they see the folder the browser has open.
+            if let Err(e) = cullinator_core::agent::link::serve_socket(core.clone()) {
+                eprintln!("cull: agents cannot connect to this server: {e:#}");
             }
             server::serve(core, ui, port).unwrap_or_else(|e| fail(&e));
         }
@@ -553,4 +609,34 @@ fn edit(core: &Arc<Core>, args: &Args) {
         eprintln!("warning: {}", w.as_str().unwrap_or(""));
     }
     println!("edited {} photo{}", ids.len(), if ids.len() == 1 { "" } else { "s" });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every command and `--flag` the help text lists must be explained in the manual's command
+    /// line chapter, so a new flag cannot ship undocumented.
+    #[test]
+    fn every_flag_and_command_in_usage_is_in_the_manual() {
+        let manual: String = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/manual/09-command-line.md")).unwrap();
+        let mut missing: Vec<String> = Vec::new();
+        for line in USAGE.lines() {
+            let t: &str = line.trim_start();
+            if let Some(rest) = t.strip_prefix("cull ") {
+                let cmd: &str = rest.split_whitespace().next().unwrap_or("");
+                if !cmd.is_empty() && !cmd.starts_with('<') && !cmd.starts_with('[') && !manual.contains(&format!("cull {cmd}")) {
+                    missing.push(format!("command `cull {cmd}`"));
+                }
+            }
+            for word in t.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')).filter(|w| w.starts_with("--") && w.len() > 2) {
+                if word != "--help" && !manual.contains(word) {
+                    missing.push(format!("flag `{word}`"));
+                }
+            }
+        }
+        missing.sort();
+        missing.dedup();
+        assert!(missing.is_empty(), "in `cull --help` but not in docs/manual/09-command-line.md: {missing:?}");
+    }
 }

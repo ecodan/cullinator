@@ -4,3 +4,7 @@ node_modules/
 .playwright-mcp/
 .superpowers/
 .specs/
+__pycache__/
+explainer/out/
+explainer/video/media/
+explainer/video/.hyperframes/

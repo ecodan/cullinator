@@ -81,3 +81,20 @@ export async function pickFolder() {
     return null;
   }
 }
+
+/** Open an https address in the browser. Returns false when it could not be opened. */
+export async function openUrl(url) {
+  try {
+    if (isTauri) {
+      await tauri.core.invoke('open_url', { url });
+      return true;
+    }
+    // `noopener` would make open() return null even on success, so sever the opener by hand.
+    const w = window.open(url, '_blank');
+    if (!w) return false;
+    w.opener = null;
+    return true;
+  } catch {
+    return false;
+  }
+}

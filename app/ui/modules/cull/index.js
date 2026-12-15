@@ -4,7 +4,7 @@ import { t, formatNumber } from '../../core/i18n.js';
 import { registerModule } from '../../core/registry.js';
 import { registerAction, setContext, keysFor, onActionsChanged } from '../../core/actions.js';
 import { icon } from '../../core/icons.js';
-import { formatCombo, keycap } from '../../core/ui.js';
+import { formatCombo, keycap, helpButton } from '../../core/ui.js';
 import { statusHints, pickKey } from './status.js';
 import { openMenu } from '../../core/popover.js';
 import { flowOf, startView, escapeTarget, pinnedDefault } from '../../core/flow.js';
@@ -17,6 +17,7 @@ import { createViewer } from './viewer.js';
 import { createFilmstrip } from './filmstrip.js';
 import { renderLeft, renderDetails } from './panels.js';
 import { createScope } from './scope.js';
+import { maybeCullHint } from '../../core/tour.js';
 import { registerEdits } from './edits.js';
 
 let grid = null;
@@ -89,7 +90,9 @@ function emptyState() {
   return h('div', { class: 'empty' },
     h('h1', {}, t('cull.empty.title')),
     h('p', { class: 'muted' }, t('cull.empty.body')),
-    h('button', { class: 'btn primary big', onclick: chooseFolder }, t('shell.open_folder')),
+    h('div', { 'data-tour': 'start', style: { display: 'flex', gap: '10px', justifyContent: 'center' } },
+      h('button', { class: 'btn primary big', onclick: chooseFolder }, t('shell.open_folder')),
+      h('button', { class: 'btn big', onclick: () => showModule('import') }, t('cull.empty.import'))),
     recent.length ? h('div', { class: 'section', style: { width: '100%' } }, h('h2', {}, t('cull.empty.recent')),
       h('div', { class: 'recent' }, recent.map((p) => h('button', { title: p, onclick: () => openPath(p) }, p)))) : null);
 }
@@ -106,21 +109,21 @@ function mount(host) {
   function drawToolbar() {
     clear(host.toolbar);
     clear(host.toolbarEnd);
-    if (!state.status.open) return;
+    if (!state.status.open) { host.toolbarEnd.append(helpButton('cull')); return; }
     const viewBtn = (v, label, action, ic) => h('button', {
       class: 'btn', type: 'button', 'aria-pressed': String(state.view === v), title: t(label) + keyLabel(action), onclick: () => setView(v),
     }, icon(ic, { size: 15 }), h('span', { class: 'label' }, t(label)));
-    host.toolbar.append(h('div', { class: 'seg', role: 'group', 'aria-label': t('cull.layout') },
+    host.toolbar.append(h('div', { class: 'seg', role: 'group', 'data-tour': 'views', 'aria-label': t('cull.layout') },
       viewBtn('grid', 'cull.view.grid', 'view.grid', 'grid'), viewBtn('single', 'cull.view.single', 'view.open', 'single'),
       viewBtn('compare', 'cull.view.compare', 'view.compare', 'compare'), viewBtn('super', 'cull.view.super', 'view.superimpose', 'super')));
     if (state.view === 'grid' && state.selected.size > 1) host.toolbarEnd.append(h('span', { class: 'muted' }, t('cull.selected', { count: state.selected.size })));
     host.toolbarEnd.append(h('button', { class: 'btn', onclick: () => rescan(), title: t('cull.rescan.help') + hint('shoot.rescan') }, t('cull.rescan')));
     const flow = flowOf(state.settings);
     const flowBtn = h('button', {
-      class: 'btn flowbtn', type: 'button', 'aria-haspopup': 'menu', title: t('cull.flow'), 'aria-label': `${t('cull.flow')}: ${t(`flow.${flow}`)}`,
+      class: 'btn flowbtn', type: 'button', 'data-tour': 'flow', 'aria-haspopup': 'menu', title: t('cull.flow'), 'aria-label': `${t('cull.flow')}: ${t(`flow.${flow}`)}`,
       onclick: () => openMenu(flowBtn, ['grid', 'darkroom'].map((f) => ({ label: t(`flow.${f}`), checked: f === flow, run: () => chooseFlow(f) })), { label: t('cull.flow') }),
     }, icon(flow === 'darkroom' ? 'film' : 'grid', { size: 15 }), h('span', { class: 'label' }, t(`flow.${flow}`)), icon('chevron', { size: 12 }));
-    host.toolbarEnd.append(flowBtn);
+    host.toolbarEnd.append(flowBtn, helpButton({ compare: 'compare', super: 'superimpose' }[state.view] || 'cull'));
   }
 
   async function chooseFlow(flow) {
@@ -175,10 +178,10 @@ function mount(host) {
   const off = [
     on('view', () => { drawToolbar(); scope.draw(); drawStage(); drawStatus(); }),
     on('opened', () => {
-      drawToolbar(); scope.draw(); drawStage(); drawStatus();
+      drawToolbar(); scope.draw(); drawStage(); drawStatus(); maybeCullHint();
     }),
     on('settings', drawToolbar),
-    on('order', () => { drawToolbar(); scope.draw(); drawStatus(); }),
+    on('order', () => { drawToolbar(); scope.draw(); drawStatus(); maybeCullHint(); }),
     on('items', scope.draw),
     on('cursor', () => { drawToolbar(); if (state.view === 'compare' || state.view === 'super') scope.draw(); }),
     on('super', () => { drawToolbar(); scope.draw(); }),

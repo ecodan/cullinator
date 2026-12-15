@@ -9,17 +9,20 @@ In the tables, **Cmd** is the Command key. Keys shown with no modifier are plain
 | Key | Action |
 |---|---|
 | **Cmd+O** | Open a folder |
-| **Cmd+R** | Refresh the folder (look for new or removed photos) |
+| **?** | Open Help (this manual, inside the app). **Esc** closes it. The **Help** button at the bottom of the left rail does the same. |
+| **Cmd+R** | Refresh the folder (look for new or removed photos; Cull only) |
 | **Cmd+J** | Show or hide the Assistant |
 | **P** | Show or hide the right panel |
 | **B** | Show or hide the Library (Cull) |
-| **Esc** | Close the floating Library, or an open menu, first |
+| **Esc** | Close the topmost thing: Help, a tour pop-up, an open menu or the floating Library (see [Esc](#esc)) |
 | **Cmd+1** | Go to 1 Import |
 | **Cmd+2** | Go to 2 Cull |
 | **Cmd+3** | Go to 3 Organize |
-| **Cmd+,** | Go to Settings |
+| **Cmd+,** | Go to Settings (it has no number) |
 
-If you enable plugins that add stages to the left rail, the numbers follow the order of the rail.
+If you enable plugins that add stages to the left rail, they come after Cull and Organize unless the plugin sets its own order.
+
+In any menu, **Up** and **Down** move through the choices and **Enter** or **Space** picks one.
 
 ## Move around (Cull)
 
@@ -116,6 +119,6 @@ If a key is used by two actions that could be active at the same time, a note sa
 
 ## Esc
 
-**Esc** closes the topmost thing first: an open menu, then the floating Library, then it leaves the view. In Grid flow it always returns to the grid; in Darkroom flow it goes Compare or Superimpose, then Single, then the grid.
+**Esc** closes the topmost thing first: Help, a tour pop-up, an open menu, then the floating Library; after that it steps back in Cull. In **Grid flow** it always returns to the grid. In **Darkroom flow** it goes from Compare or Superimpose to Single, and from Single to the grid. The flows are described in [chapter 3](03-culling.md); choose one in **Settings → Culling**.
 
 Plugins can add their own actions and automations; they appear in the same list.

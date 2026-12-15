@@ -41,6 +41,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # The docs-changed alarm against the previous release: user-facing code changed since then
+      # with nothing under docs/manual/ changing fails the release.
+      - name: Docs changed since the last release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git fetch --tags --quiet --depth=200 origin || true
+          GITHUB_REF_TYPE=tag bash scripts/check-docs.sh
+
       - name: Install the Tauri bundler
         run: cargo tauri --version 2>/dev/null || cargo install tauri-cli --version "^2" --locked
 
@@ -64,6 +72,14 @@ jobs:
           name: ui-smoke-shots
           path: smoke-shots
           if-no-files-found: ignore
+
+      # Proves the manual compiled into this build is the one in the repository.
+      - name: The build carries the current manual
+        run: |
+          want=$(cat docs/manual/[0-9]*.md | shasum -a 256 | cut -d' ' -f1)
+          got=$(./target/release/cull docs --version)
+          echo "manual in the repository: $want"; echo "manual in the build:      $got"
+          [ "$want" = "$got" ] || { echo "::error::the build's manual does not match docs/manual/"; exit 1; }
 
       - name: Build the app
         working-directory: app/src-tauri

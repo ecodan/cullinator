@@ -24,6 +24,7 @@ export const ICONS = {
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9.5 4v16"/>',
   rotate: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4.5H9"/>',
   crop: '<path d="M7 3v13.5a.5.5 0 0 0 .5.5H21M3 7h13.5a.5.5 0 0 1 .5.5V21"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.8M12 16.6v.1"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
   import: '<path d="M4 14.5V19a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4.5M12 3.5V14m-4-4 4 4 4-4"/>',
   organize: '<path d="M3 7a2 2 0 0 1 2-2h3.5l2 2H14a2 2 0 0 1 2 2v1M3 7v10a2 2 0 0 0 2 2h9"/><path d="M14 13h6m-2.5-2.5L20 13l-2.5 2.5"/>',

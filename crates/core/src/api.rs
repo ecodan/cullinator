@@ -20,6 +20,11 @@ pub enum Request {
     /// Re-read the open folder from disk (new files, finished copies).
     Rescan,
     Status,
+    /// The manual, compiled in: chapter list, pane topics and the overview video address.
+    HelpIndex,
+    /// One manual page by id (`03-culling` or `03-culling#compare`).
+    HelpPage { id: String },
+    HelpSearch { query: String },
     List,
     Query {
         #[serde(default)]
@@ -126,11 +131,13 @@ pub struct Core {
     organize: Arc<crate::organize::Jobs>,
     /// A stand-in model (tests); when set, no provider is contacted.
     model_override: std::sync::Mutex<Option<Arc<dyn Model>>>,
+    /// The filter of the most recent `query`: what the grid shows, so outside agents can ask for "the photos in scope".
+    scope: std::sync::Mutex<(Filter, Sort)>,
 }
 
 impl Core {
     pub fn new() -> Arc<Core> {
-        Arc::new(Core { shoot: RwLock::new(None), settings: RwLock::new(Settings::load()), bus: EventBus::default(), assist: Arc::new(Assistant::default()), import: Arc::new(crate::import::Jobs::default()), organize: Arc::new(crate::organize::Jobs::default()), model_override: std::sync::Mutex::new(None) })
+        Arc::new(Core { shoot: RwLock::new(None), settings: RwLock::new(Settings::load()), bus: EventBus::default(), assist: Arc::new(Assistant::default()), import: Arc::new(crate::import::Jobs::default()), organize: Arc::new(crate::organize::Jobs::default()), model_override: std::sync::Mutex::new(None), scope: std::sync::Mutex::new((Filter::default(), Sort::default())) })
     }
 
     #[doc(hidden)]
@@ -158,6 +165,38 @@ impl Core {
         let system: String = session::system_prompt(&prompt, &shoot);
         let recent: Vec<String> = self.settings.read().unwrap().recent_folders.clone();
         Ok(Deps { shoot, bus: self.bus.clone(), model, system, recent_folders: recent })
+    }
+
+    /// The filter the grid last asked for (everything until a folder has been queried).
+    pub fn scope(&self) -> (Filter, Sort) {
+        self.scope.lock().unwrap().clone()
+    }
+
+    /// Whether outside agents may change things (the person's Settings switch).
+    /// Read from the settings file each time, so turning it off in the app stops an agent that
+    /// started earlier, and a stale copy in memory is never saved back over the person's choice.
+    pub fn agents_may_change(&self) -> bool {
+        let on: bool = Settings::load().agents_may_change;
+        self.settings.write().unwrap().agents_may_change = on;
+        on
+    }
+
+    /// The command that starts the person's outside agent, empty when none is set.
+    pub fn outside_agent(&self) -> String {
+        self.settings.read().unwrap().outside_agent.trim().to_string()
+    }
+
+    pub(crate) fn announce(&self, event: Event) {
+        self.bus.emit(event);
+    }
+
+    /// Keep the rules being worked on, as the Organize screen does when it asks for a plan.
+    pub(crate) fn keep_organize_draft(&self, rules: &crate::organize::rules::RuleSet) {
+        let mut s = self.settings.write().unwrap();
+        if s.organize_draft != *rules {
+            s.organize_draft = rules.clone();
+            let _ = s.save();
+        }
     }
 
     pub fn subscribe(&self) -> Receiver<Event> {
@@ -194,6 +233,7 @@ impl Core {
         std::thread::spawn(move || {
             cache::enforce_limit(limit);
         });
+        *self.scope.lock().unwrap() = (Filter::default(), Sort::default());
         self.bus.emit(Event::Opened);
         self.status()
     }
@@ -223,8 +263,12 @@ impl Core {
                 self.open(&root)
             }
             Request::Status => self.status(),
+            Request::HelpIndex => Ok(crate::help::index()),
+            Request::HelpPage { id } => crate::help::page(&id),
+            Request::HelpSearch { query } => Ok(json!(crate::help::search(&query))),
             Request::List => Ok(json!({ "items": self.need_shoot()?.items() })),
             Request::Query { filter, sort } => {
+                *self.scope.lock().unwrap() = (filter.clone(), sort.clone());
                 let (ids, counts) = self.need_shoot()?.query(&filter, &sort);
                 Ok(json!({ "ids": ids, "counts": counts }))
             }
@@ -247,6 +291,11 @@ impl Core {
                 Ok(json!({ "restored": restored }))
             }
             Request::AssistantSend { text, context } => {
+                let command: String = self.outside_agent();
+                if !command.is_empty() {
+                    let turn: u64 = self.assist.send_outside(self.need_shoot()?, self.bus.clone(), command, text, context).map_err(|e| format!("{e:#}"))?;
+                    return Ok(json!({ "turn": turn }));
+                }
                 let deps: Deps = self.assistant_deps()?;
                 let turn: u64 = self.assist.send(deps, text, context).map_err(|e| format!("{e:#}"))?;
                 Ok(json!({ "turn": turn }))
@@ -284,7 +333,9 @@ impl Core {
             }
             Request::AssistantStatus => {
                 let (configured, model) = config::status();
-                let configured: bool = configured || self.model_override.lock().unwrap().is_some() || std::env::var("CULLINATOR_FAKE_MODEL").is_ok();
+                let outside: String = self.outside_agent();
+                let model: String = if outside.is_empty() { model } else { "outside agent".to_string() };
+                let configured: bool = configured || !outside.is_empty() || self.model_override.lock().unwrap().is_some() || std::env::var("CULLINATOR_FAKE_MODEL").is_ok();
                 Ok(json!({ "configured": configured, "model": model, "busy": self.assist.state.lock().unwrap().busy }))
             }
             Request::AssistantTranscript => {

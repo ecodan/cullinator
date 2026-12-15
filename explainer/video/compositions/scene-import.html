@@ -1,0 +1,67 @@
+<template id="scene-import-template">
+  <div data-composition-id="scene-import" data-width="1280" data-height="720">
+    <div class="stage" id="s-import-stage">
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i></div>
+        <video id="s-import-video" data-start="0" data-duration="14.498" data-track-index="0" data-media-start="11.747"
+               src="../media/recording.mp4" muted playsinline></video>
+      </div>
+      <div class="chip" id="s-import-chip">1 · Import</div>
+      <div class="keys"><div class="keycap" id="s-import-k0"><span class="kc-key">⌘1</span><span class="kc-text">Import</span></div></div>
+      
+      <div class="captions"><div class="cg" id="s-import-c0">Import copies your card into a</div><div class="cg" id="s-import-c1">folder you choose.</div><div class="cg" id="s-import-c2">Pick the source, pick the destination,</div><div class="cg" id="s-import-c3">and set a name pattern like</div><div class="cg" id="s-import-c4">year and date.</div><div class="cg" id="s-import-c5">Every file is read back and</div><div class="cg" id="s-import-c6">checked before it counts, and nothing</div><div class="cg" id="s-import-c7">on the card is touched.</div></div>
+      <audio id="s-import-audio" data-start="0" data-duration="13.696" data-track-index="2" src="../media/audio/import.wav" data-volume="1"></audio>
+    </div>
+    <style>
+      [data-composition-id="scene-import"] { width: 1280px; height: 720px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+      [data-composition-id="scene-import"] .stage { position: absolute; inset: 0; background: #16181c; overflow: hidden; }
+      [data-composition-id="scene-import"] .window { position: absolute; left: 120px; top: 12px; width: 1040px; height: 609px;
+        background: #1a1c21; border: 1px solid #2c3037; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+      [data-composition-id="scene-import"] .bar { height: 24px; display: flex; align-items: center; gap: 7px; padding-left: 12px; background: #1e2126; }
+      [data-composition-id="scene-import"] .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2c3037; display: block; }
+      [data-composition-id="scene-import"] video { display: block; width: 1040px; height: 585px; }
+      [data-composition-id="scene-import"] .chip { position: absolute; left: 134px; top: 48px; padding: 6px 12px; border-radius: 8px;
+        background: #1e2126; color: #e6e8eb; font-size: 20px; font-weight: 600; border: 1px solid #2c3037; }
+      [data-composition-id="scene-import"] .keys { position: absolute; left: 0; width: 1280px; top: 535px; height: 56px;
+        display: flex; justify-content: center; align-items: center; }
+      [data-composition-id="scene-import"] .keycap { position: absolute; display: flex; gap: 12px; align-items: center; padding: 8px 18px; border-radius: 12px;
+        background: #1e2126; border: 1px solid #2c3037; opacity: 0; white-space: nowrap; }
+      [data-composition-id="scene-import"] .kc-key { color: #8fc0ff; font-size: 26px; font-weight: 600; }
+      [data-composition-id="scene-import"] .kc-text { color: #a3a9b3; font-size: 20px; }
+      [data-composition-id="scene-import"] .endcard { position: absolute; left: 270px; top: 210px; width: 740px; padding: 36px 40px; border-radius: 14px;
+        background: #1a1c21; border: 1px solid #2c3037; text-align: center; box-sizing: border-box; }
+      [data-composition-id="scene-import"] .steps { display: flex; justify-content: center; align-items: center; gap: 22px; color: #e6e8eb; font-size: 40px; font-weight: 700; }
+      [data-composition-id="scene-import"] .arrow { color: #8fc0ff; }
+      [data-composition-id="scene-import"] .help { margin-top: 22px; color: #a3a9b3; font-size: 24px; }
+      [data-composition-id="scene-import"] .captions { position: absolute; left: 0; width: 1280px; top: 635px; height: 70px; }
+      [data-composition-id="scene-import"] .cg { position: absolute; left: 90px; width: 1100px; top: 0; text-align: center; color: #e6e8eb; font-size: 30px;
+        font-weight: 600; line-height: 1.25; opacity: 0; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.from("#s-import-stage", { opacity: 0, duration: 0.4, ease: "power2.out" }, 0);
+      tl.from("#s-import-chip", { opacity: 0, y: -8, duration: 0.3, ease: "power2.out" }, 0.3);
+      tl.to("#s-import-chip", { opacity: 0, duration: 0.3, ease: "power2.in" }, 2.5);
+      
+      const capWindows = [[0.0, 0.9]];
+      capWindows.forEach(function (w, i) {
+        const el = "#s-import-k" + i;
+        const fade = Math.min(0.25, (w[1] - w[0]) / 2);
+        tl.fromTo(el, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: fade, ease: "power2.out" }, w[0]);
+        tl.to(el, { opacity: 0, duration: fade, ease: "power2.in" }, w[1] - fade);
+        tl.set(el, { opacity: 0, visibility: "hidden" }, w[1]);
+      });
+      const groups = [[0.04, 1.89], [1.89, 3.3], [3.34, 5.8], [5.84, 7.63], [7.66, 8.770000000000001], [8.8, 10.45], [10.45, 12.370000000000001], [12.4, 14.297615540982225]];
+      groups.forEach(function (g, i) {
+        const el = "#s-import-c" + i;
+        tl.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.15, ease: "power2.out" }, g[0]);
+        tl.to(el, { opacity: 0, duration: 0.12, ease: "power2.in" }, g[1] - 0.12);
+        tl.set(el, { opacity: 0, visibility: "hidden" }, g[1]);
+      });
+      
+      window.__timelines["scene-import"] = tl;
+    </script>
+  </div>
+</template>

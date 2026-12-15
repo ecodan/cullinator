@@ -2,11 +2,11 @@
 
 `cull` is a command-line tool that does the same things as the app, using the same engine. It is useful for scripts, bulk jobs, and working on a Mac you reach over SSH. It is entirely optional.
 
-Run `cull --help` for a summary. If you built the project yourself, the tool is `./target/release/cull`.
+Run `cull --help` (or `cull help`, `cull -h`, or `cull <command> --help`) for a summary; asking for help never runs the command. If you built the project yourself, the tool is `./target/release/cull`.
 
 Paths to photos are always **relative to the folder** you name, exactly as `cull list` prints them. Marks and scores set from the command line are the same marks the app shows. If the app is open on that folder and does not show a change, use **Refresh folder**.
 
-Exit codes: `0` success; `1` something failed (an import with failed files, an Organize with failures or blockers); `2` a usage error.
+Exit codes: `0` success; `1` the command ran but some files failed or the plan had problems (an import with failed files, an Organize with failures or blockers); `2` the command could not start or was refused (bad arguments, a missing folder, an Assistant error).
 
 Settings and Assistant configuration are shared with the app. To experiment without touching your real settings, set `CULLINATOR_HOME=<empty folder>`.
 
@@ -23,7 +23,9 @@ Settings and Assistant configuration are shared with the app. To experiment with
 | `cull ask <folder> "<request>"` | Ask the Assistant |
 | `cull apply <folder> <number>` | Apply an Assistant proposal |
 | `cull assistant memory ...` | See and edit what the Assistant remembers |
+| `cull docs [<page>]` | Read this manual from the terminal |
 | `cull serve [folder]` | Serve the web version of the app on this computer |
+| `cull mcp [folder]` | Let another AI agent use Cullinator (see [chapter 12](help:12-agents)) |
 
 ## scan
 
@@ -53,13 +55,15 @@ One line per photo: mark, score, path.
 | Flag | Meaning |
 |---|---|
 | `--status` | Only photos with this mark (default `all`) |
-| `--min-score N` | Only photos scored N (0 to 5) or more |
+| `--min-score N` | Only photos scored N (0 to 5) or more (a number above 5 counts as 5) |
 | `--sort` | `captured` (default), `name` or `score` |
-| `--about "<words>"` | Only photos whose recognised contents match every word, as in the **Contains** box (waits for recognition to finish; this flag is not listed in `cull --help` but works) |
+| `--about "<words>"` | Only photos whose recognised contents match every word, as in the **Contains** box (waits for recognition to finish) |
 | `--json` | Full details of each photo as JSON |
 
 ```
-cull list ~/Pictures/Working --status keep --min-score 4
+$ cull list ~/Pictures/Working --status keep --min-score 4
+keep 4 day1/DSC_0042.nef
+keep 5 day1/DSC_0057.nef
 cull list ~/Pictures/Working --about "mountain" --sort score
 ```
 
@@ -134,7 +138,7 @@ Copies photos and video from a card or folder into `--to`, renamed and verified.
 | `--verify-source` | Read the source a second time to check it |
 | `--manifest` | Write a `.blake3` checksum list to the destination |
 | `--dry-run` | Print what would happen and write nothing |
-| `--json` | Machine-readable output |
+| `--json` | Machine-readable output (progress goes to stderr, and is left out when stderr is not a terminal) |
 
 The source is only read. Existing files are never replaced unless you pass `--on-conflict overwrite`. The exit code is 1 if any file failed.
 
@@ -216,6 +220,19 @@ $ cull organize ~/Pictures/Working --rules archive.json --dry-run
 
 Then run it by removing `--dry-run`. If the rules have mistakes, or a lane has no folder yet, the command prints the problems and exits with 1 without moving anything. The printed summary reports what was filed, trashed or deleted, and lists any failures.
 
+## docs
+
+```
+cull docs                          # the chapters and their sections
+cull docs 03-culling               # a whole chapter, as plain text
+cull docs 03-culling#compare       # one section
+cull docs --search "sidecar"       # sections matching every word
+cull docs ... --json               # the same, as JSON
+cull docs --version                # a fingerprint (SHA-256) of the manual in this build
+```
+
+The manual inside the app and this command read the same text, which is compiled into `cull`, so it always matches the version you have. An unknown page name exits with code 2. `--version` is for release checks: it must equal the fingerprint of the files in `docs/manual/`, which proves the build carries the current manual.
+
 ## ask and apply
 
 ```
@@ -253,7 +270,15 @@ cull serve [folder] [--port 4173] [--ui <dir>]
 
 Serves the same user interface in a web browser on this computer at `http://127.0.0.1:<port>/?token=...`. The exact URL, with its one-time token, is printed when it starts; open that URL. The server listens on this Mac only (127.0.0.1), checks where each request comes from, and needs the token, so other computers and other web pages cannot use it.
 
-`--ui <dir>` serves the interface files from a folder you name instead of the built-in location.
+`--ui <dir>` serves the interface files from a folder you name instead of the built-in location. If you move the `cull` binary away from the source folder it was built in, give `--ui` or set `CULLINATOR_UI`, because it finds the interface files relative to the source tree.
+
+## mcp
+
+```
+cull mcp [folder]
+```
+
+Lets another AI agent (Claude Desktop, Claude Code, a script) use Cullinator over the Model Context Protocol on standard input and output. It is started by the agent, not typed by hand. If the Cullinator app (or `cull serve`) is running, it talks to that one and the agent sees the folder you have open; otherwise it opens `[folder]` itself. Looking is always allowed; changing marks, stars, Organize and Import needs **Let outside agents change things** in Settings. Nothing is deleted for good and no file is overwritten. If the app is already running, it uses the folder the app has open and ignores `[folder]`. See [chapter 12](help:12-agents) for connecting an agent and what it can do.
 
 ## Not on the command line
 

@@ -3,6 +3,7 @@
 import { h } from './dom.js';
 import { t } from './i18n.js';
 import { icon } from './icons.js';
+import { openHelp } from './help.js';
 
 const MODS = { shift: '⇧', ctrl: '⌃', control: '⌃', alt: '⌥', option: '⌥', meta: '⌘', cmd: '⌘', command: '⌘' };
 const NAMED = {
@@ -50,6 +51,14 @@ export function disclosure({ id, title, aside, open, focusKey }, body) {
     writeOpen(id, next);
   });
   return h('div', { class: 'disclosure-section' }, header, content);
+}
+
+/** A small round "?" that opens Help at `paneKey`'s page (a key of the core's pane table: "import", "compare", ...). */
+export function helpButton(paneKey) {
+  return h('button', {
+    class: 'helpbtn', type: 'button', 'data-help-pane': paneKey, title: t('help.pane'), 'aria-label': t('help.pane'),
+    onclick: () => openHelp(paneKey),
+  }, '?');
 }
 
 /** Five star buttons. Clicking the current value clears it (onChange(0)). */

@@ -109,7 +109,9 @@ The core owns all state and file access; front ends hold only a view.
 **Assistant** (`crates/core/src/assistant/`)
 - Files:
   - `llm.rs` is the only file that touches the `genai` crate.
-  - `tools.rs` holds the tools the model can call.
+  - `tools.rs` holds the tools the model can call. `read_help` is read-only: it searches and reads the compiled-in manual
+    through `help::read`, and `session::system_prompt` adds `help::contents()` (the manual's table of contents) in code, so a
+    prompt override still gets it.
   - `session.rs` runs the turn loop, proposals, and Apply/Undo.
   - `config.rs` reads `agents.json` and `prompts/*.toml`.
   - `memory.rs` holds what the Assistant remembers.
@@ -158,6 +160,42 @@ The core owns all state and file access; front ends hold only a view.
     back to drawing the geometry and reports why.
 - Edits live in the `edits` table. Image URLs carry `&e=<edit_version>`.
 - UI: `modules/cull/edits.js` and `crop.js`. CLI: `cull edit`.
+
+**Outside agents** (`crates/core/src/agent/`)
+- `tools.rs` is the one tool set, classed `read` or `change` in `defs()`; `call` checks the class once
+  against `Settings::agents_may_change` (default off). Each tool maps onto a core `Request`. An agent can
+  never delete for good or overwrite (refused in words), and `organize_run` needs the counts of a plan.
+- `mcp.rs` is JSON-RPC for the Model Context Protocol (no transport). `link.rs` carries it: stdio for
+  `cull mcp` / `cullinator mcp`, and a 0600 Unix socket (`<support>/agent.sock`) the running app and
+  `cull serve` listen on, so `mcp` forwards to the app when it is open and owns a core when not.
+- `acp.rs` is the Agent Client Protocol client: `Settings::outside_agent` (a command line) makes
+  `assistant/outside.rs` run the panel's turns through that agent, given our tools as an MCP server. It
+  offers no fs or terminal service and approves a permission request only when the title is exactly one of our tool
+  names and the kind is not execute/edit/delete/move/fetch (a title that merely mentions `cullinator` is declined). It is not a
+  sandbox: the agent's own permission mode governs what it does elsewhere. Tests use
+  `tests/fixtures/fake_acp_agent.py`.
+- "In scope" is the filter of the most recent `query` (`Core::scope`). Change a tool's class only with the
+  manual (`docs/manual/12-agents.md`) and the tests that pin it.
+
+**Help** (`crates/core/src/help.rs`, `app/ui/core/help.js`)
+- The user manual is compiled into the core with `include_str!` (`CHAPTERS`), split at headings
+  into sections and rendered once. Raw HTML is escaped and only `help:` and `https://` links
+  survive. Requests: `help_index`, `help_page`, `help_search`; the CLI has `cull docs`.
+- Keep the chapter file names (they are the page ids) and the headings the "?" buttons point at
+  (`PANE_TOPICS` in `help.rs`); `manual_integrity` fails if a pane target or an internal link
+  stops resolving. A new chapter file must be added to `CHAPTERS`.
+- Keeping it current: `help::manual_hash` (also `cull docs --version`) fingerprints the compiled-in
+  manual and `release.yml` compares it with `docs/manual/`. Tests derive facts from the code: every
+  `cull --help` flag and command, every file format and (in the UI smoke test) every registered
+  shortcut must appear in the manual; an action may be exempt only through the commented
+  `UNDOCUMENTED` list in `scripts/ui-smoke.py`.
+- The docs alarm: `scripts/check-docs.sh` (CI on pull requests, and `release.yml` against the
+  previous tag) fails when user-facing code (`app/ui/modules/`, `locales/en.json`, `shell.js`, the
+  CLI, settings, formats, the API) changed and `docs/manual/` did not. A change that truly needs no
+  documentation says so in a commit message: `Docs: none (<reason>)`. The alarm proves the docs were
+  touched, not that they are right: run an independent no-context audit of the manual against the
+  code before each release.
+- The overlay holds no text of its own: all of it is the manual. Pane buttons use `helpButton(key)`.
 
 **Local recognition** (`analysis.rs`)
 - An embedded Swift helper (`helper/vision.swift`) runs Apple Vision on cached thumbnails.

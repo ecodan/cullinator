@@ -58,10 +58,18 @@ function inScope(a) {
   return a.scope === 'global' || a.scope === context.module;
 }
 
+// While any gate returns true (a tour pop-up is up), only overlay actions respond: keys must not
+// reach the photos underneath.
+const modalGates = new Set();
+/** setModal(() => open) makes the keymap overlay-only while it returns true; returns its remover. */
+export function setModal(fn) { modalGates.add(fn); return () => modalGates.delete(fn); }
+const isModal = () => [...modalGates].some((fn) => fn());
+
 /** Actions that would respond to this combo right now: overlays, then module scope, then global. */
 function candidates(combo) {
+  const modal = isModal();
   return listActions()
-    .filter((a) => inScope(a) && keysFor(a.id).includes(combo) && (!a.views || a.views.includes(context.view)) && (!a.when || a.when()))
+    .filter((a) => (!modal || a.layer === 'overlay') && inScope(a) && keysFor(a.id).includes(combo) && (!a.views || a.views.includes(context.view)) && (!a.when || a.when()))
     .sort((a, b) => (b.layer === 'overlay') - (a.layer === 'overlay') || (a.scope === 'global') - (b.scope === 'global'));
 }
 

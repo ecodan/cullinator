@@ -2,5 +2,6 @@
 pub mod config;
 pub mod llm;
 pub mod memory;
+pub mod outside;
 pub mod session;
 pub mod tools;

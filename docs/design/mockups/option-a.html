@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option A · Quiet — Cullinator UI directions</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* Option A: almost no chrome at rest. One toolbar, one filter row, photographs. */
+  .top-a { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .shoot-switch { display: flex; align-items: center; gap: 9px; padding: 5px 9px; border: 0; border-radius: 7px; background: transparent; text-align: left; min-width: 0; }
+  .shoot-switch:hover { background: var(--raised); }
+  .shoot-switch .txt { display: flex; flex-direction: column; min-width: 0; }
+  .shoot-switch .name { font-weight: 600; font-size: 13px; }
+  .shoot-switch .path { color: var(--muted); font-size: 10.5px; max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shoot-switch .ic { color: var(--muted); }
+  .top-a .right { justify-self: end; display: flex; align-items: center; gap: 4px; }
+  .bar-a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+  .bar-a .search { width: 210px; }
+  .bar-a .sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
+  .grid-a { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 12px; padding: 14px; }
+  .tile-a { display: flex; flex-direction: column; gap: 4px; min-width: 0; min-height: 0; }
+  .tile-a .ph { flex: 1; min-height: 0; border-radius: 4px; }
+  .cap-a { display: flex; align-items: center; gap: 6px; height: 18px; padding: 0 2px; font-size: 11px; color: var(--muted); }
+  .cap-a .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cap-a .right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .cap-a .score { display: inline-flex; align-items: center; gap: 2px; color: var(--picked); font-size: 10.5px; }
+  .cap-a .score .ic { width: 10px; height: 10px; }
+  .tile-a.cursor .ph { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tile-a.sel .ph { box-shadow: 0 0 0 2px var(--accent); }
+  .tile-a.sel .cap-a { color: var(--accent); }
+  .selchip { position: absolute; right: 7px; top: 7px; width: 19px; height: 19px; border-radius: 50%; background: var(--accent); color: var(--on-accent-soft); display: grid; place-items: center; }
+  .selchip .ic { width: 11px; height: 11px; stroke-width: 3; }
+  .hoverbar { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; gap: 2px; padding: 3px; background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 8px 20px var(--shadow); }
+  .hoverbar .btn { min-height: 24px; width: 27px; padding: 0; border: 0; background: transparent; color: var(--text); }
+  .hoverbar .btn:hover { background: var(--raised); }
+  .hoverbar .sep { width: 1px; background: var(--line-strong); margin: 2px; }
+  .livechip { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 4px; background: var(--bg); color: var(--text); font-size: 9.5px; font-weight: 700; letter-spacing: .05em; }
+  .status-a .hintbtn { border: 0; background: transparent; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 0; }
+
+  /* detail drawings */
+  .mini-pad { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+  .mini-title { display: flex; align-items: baseline; gap: 10px; }
+  .mini-title h3 { font-size: 15px; font-weight: 650; }
+  .mini-title p { font-size: 11.5px; color: var(--muted); }
+  .steps { display: flex; gap: 0; }
+  .step { flex: 1; display: flex; align-items: center; gap: 7px; padding: 0 0 9px; border-bottom: 2px solid var(--line); color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .step .n { width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: 9.5px; flex: none; }
+  .step.done { color: var(--text); }
+  .step.done .n { background: var(--keep); border-color: var(--keep); color: var(--on-keep); }
+  .step.done .n .ic { width: 9px; height: 9px; stroke-width: 3; }
+  .step.current { color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .step.current .n { border-color: var(--accent); }
+  .review { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; font-size: 12px; align-items: baseline; }
+  .review dt { color: var(--muted); }
+  .review dd { text-align: right; font-variant-numeric: tabular-nums; }
+  .review dd.ok { color: var(--keep); font-weight: 600; }
+  .summary-a { background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 13px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .summary-a .big:not(.btn) { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+  .summary-a .big:not(.btn) span { font-size: 12px; font-weight: 450; color: var(--muted); margin-left: 6px; }
+  .summary-a .actions { display: flex; gap: 8px; align-items: center; }
+  .disc { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+  .disc .ic { width: 12px; height: 12px; }
+  .lanes { display: flex; flex-direction: column; }
+  .lane-a { display: grid; grid-template-columns: 118px 1fr auto; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+  .lane-a:last-child { border-bottom: 0; }
+  .lane-a .who { display: flex; align-items: center; gap: 8px; font-weight: 550; font-size: 12.5px; }
+  .lane-a .who .count { color: var(--muted); font-weight: 450; font-size: 11.5px; }
+  .lane-a select { width: 100%; }
+  .lane-a .dest { color: var(--muted); font-size: 11.5px; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .plan-a { display: flex; align-items: center; gap: 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 9px; padding: 11px 14px; }
+  .plan-a .what { font-size: 12px; }
+  .plan-a .what b { font-weight: 650; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="draw-head">
+    <div class="titles">
+      <span class="eyebrow">Option A</span>
+      <h1>Quiet — a contact sheet, not a file manager</h1>
+      <p>One fixed toolbar, one filter row, and photographs filling the rest. Marks are small dots until you ask for more; the cursor is a crisp outline, selection a tinted corner. Everything secondary lives behind hover, a popover, or the <span class="key">?</span> overlay.</p>
+    </div>
+    <nav>
+      <a href="index.html">Compare</a>
+      <a href="current.html">Current</a>
+      <a href="option-a.html" aria-current="page">A · Quiet</a>
+      <a href="option-b.html">B · Native</a>
+      <a href="option-c.html">C · Darkroom</a>
+      <a href="option-d.html">D · Studio</a>
+    </nav>
+  </header>
+
+  <section class="window" aria-label="Cull grid, option A">
+    <div class="top-a">
+      <button class="shoot-switch">
+        <svg class="ic"><use href="#i-folder"/></svg>
+        <span class="txt"><span class="name">Lofoten · Nov 2026</span><span class="path">~/Pictures/Lofoten</span></span>
+        <svg class="ic" style="width:12px;height:12px"><use href="#i-chevron"/></svg>
+      </button>
+      <div class="seg" role="tablist" aria-label="Workspace">
+        <button class="btn" role="tab">Import</button>
+        <button class="btn" role="tab" aria-selected="true">Cull</button>
+        <button class="btn" role="tab">Organize</button>
+      </div>
+      <div class="right">
+        <button class="btn quiet"><svg class="ic"><use href="#i-sparkle"/></svg>Assistant</button>
+        <button class="btn quiet icon" title="Settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+      </div>
+    </div>
+
+    <div class="bar-a">
+      <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" placeholder="Search this shoot"></label>
+      <span class="chip">Contains · Mountains <span class="x"><svg class="ic" style="width:10px;height:10px"><use href="#i-x"/></svg></span></span>
+      <button class="btn quiet small"><svg class="ic" style="width:12px;height:12px"><use href="#i-plus"/></svg>Add filter</button>
+      <span class="grow"></span>
+      <span class="muted small">Sort</span>
+      <select><option>Capture time</option></select>
+      <span class="sep"></span>
+      <div class="seg" aria-label="View">
+        <button class="btn" aria-pressed="true" title="Grid"><svg class="ic"><use href="#i-grid"/></svg></button>
+        <button class="btn" aria-pressed="false" title="Single"><svg class="ic"><use href="#i-single"/></svg></button>
+        <button class="btn" aria-pressed="false" title="Compare"><svg class="ic"><use href="#i-compare"/></svg></button>
+      </div>
+      <button class="btn quiet icon" title="Toggle panels"><svg class="ic"><use href="#i-sidebar"/></svg></button>
+    </div>
+
+    <div class="grid-a">
+      <div class="tile-a"><div class="ph p1"></div><div class="cap-a"><span class="name">IMG_4821.CR3</span></div></div>
+      <div class="tile-a"><div class="ph p2"></div><div class="cap-a"><span class="name">IMG_4822.CR3</span><span class="right"><span class="mark-dot keep"></span></span></div></div>
+      <div class="tile-a"><div class="ph p3"></div><div class="cap-a"><span class="name">IMG_4823.CR3</span><span class="right"><span class="score"><svg class="ic"><use href="#i-star"/></svg>4</span><span class="mark-dot keep"></span></span></div></div>
+      <div class="tile-a"><div class="ph p4 dim"></div><div class="cap-a"><span class="name">IMG_4824.CR3</span><span class="right"><span class="mark-dot dump"></span></span></div></div>
+      <div class="tile-a cursor"><div class="ph p5"></div><div class="cap-a"><span class="name">IMG_4825.CR3</span></div></div>
+      <div class="tile-a sel"><div class="ph p6"><span class="selchip"><svg class="ic"><use href="#i-check"/></svg></span></div><div class="cap-a"><span class="name">IMG_4826.CR3</span><span class="right"><span class="mark-dot keep"></span></span></div></div>
+      <div class="tile-a"><div class="ph p7"></div><div class="cap-a"><span class="name">DSC_1042.NEF</span><span class="right"><span class="mark-dot skip"></span></span></div></div>
+      <div class="tile-a"><div class="ph p8">
+        <span class="hoverbar">
+          <button class="btn" title="Keep (K)"><svg class="ic" style="color:var(--keep)"><use href="#i-check"/></svg></button>
+          <button class="btn" title="Dump (X)"><svg class="ic" style="color:var(--dump)"><use href="#i-x"/></svg></button>
+          <button class="btn" title="Skip (S)"><svg class="ic"><use href="#i-flag"/></svg></button>
+          <span class="sep"></span>
+          <button class="btn" title="Score"><svg class="ic" style="color:var(--picked)"><use href="#i-star"/></svg></button>
+        </span>
+      </div><div class="cap-a"><span class="name">DSC_1043.NEF</span></div></div>
+      <div class="tile-a"><div class="ph p9"></div><div class="cap-a"><span class="name">_DSC0987.ARW</span></div></div>
+      <div class="tile-a"><div class="ph p10"><span class="livechip">LIVE</span></div><div class="cap-a"><span class="name">IMG_2210.HEIC</span></div></div>
+      <div class="tile-a"><div class="ph p11"></div><div class="cap-a"><span class="name">IMG_4830.JPG</span><span class="right"><span class="mark-dot keep"></span></span></div></div>
+      <div class="tile-a"><div class="ph p12"></div><div class="cap-a"><span class="name">IMG_4831.DNG</span></div></div>
+    </div>
+
+    <div class="statusbar status-a">
+      <span class="num">1,284 photos</span><span>·</span><span class="num">312 keep</span><span class="num">96 dump</span><span class="num">41 skip</span>
+      <span class="grow"></span>
+      <button class="hintbtn"><svg class="ic" style="width:12px;height:12px"><use href="#i-keyboard"/></svg>Shortcuts <span class="key">?</span></button>
+      <span>·</span>
+      <span class="num">100%</span>
+    </div>
+  </section>
+
+  <div class="details">
+    <section>
+      <div class="detail-head"><h2>Import · review step</h2><p>Advanced options stay folded until asked for.</p></div>
+      <div class="mini">
+        <div class="mini-pad">
+          <div class="mini-title"><h3>Import</h3><p>Step 4 of 5</p></div>
+          <div class="steps">
+            <div class="step done"><span class="n"><svg class="ic"><use href="#i-check"/></svg></span>Source</div>
+            <div class="step done"><span class="n"><svg class="ic"><use href="#i-check"/></svg></span>Destination</div>
+            <div class="step done"><span class="n"><svg class="ic"><use href="#i-check"/></svg></span>Naming</div>
+            <div class="step current"><span class="n">4</span>Review</div>
+            <div class="step"><span class="n">5</span>Import</div>
+          </div>
+          <div class="summary-a">
+            <div class="big num">248 files <span>18.4 GB · about 6 minutes</span></div>
+            <dl class="review">
+              <dt>Destination</dt><dd>~/Pictures/Lofoten/2026-11-08</dd>
+              <dt>Already there</dt><dd class="num">12 skipped</dd>
+              <dt>Conflicts</dt><dd class="ok">None — names are unique</dd>
+              <dt>Verification</dt><dd>SHA-256 read-back of every copy</dd>
+            </dl>
+            <div class="disc"><svg class="ic"><use href="#i-chevron-r"/></svg>Naming &amp; metadata <span class="muted">· original names, camera codes, © 2026, manifest</span></div>
+            <div class="actions">
+              <button class="btn primary big">Import 248 files</button>
+              <button class="btn quiet">Back</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="detail-head"><h2>Organize · lanes</h2><p>One line per mark; the plan is the focal point.</p></div>
+      <div class="mini">
+        <div class="mini-pad">
+          <div class="mini-title"><h3>Organize</h3><p>Nothing runs without a confirmed plan</p></div>
+          <div class="lanes">
+            <div class="lane-a">
+              <span class="who"><span class="mark-dot keep"></span>Keep <span class="count num">312</span></span>
+              <select><option>Move to folder</option></select><span class="dest">Keepers/</span>
+            </div>
+            <div class="lane-a">
+              <span class="who"><span class="mark-dot dump"></span>Dump <span class="count num">96</span></span>
+              <select><option>Move to Trash</option></select><span class="dest">Trash</span>
+            </div>
+            <div class="lane-a">
+              <span class="who"><span class="mark-dot skip"></span>Skip <span class="count num">41</span></span>
+              <select><option>Leave in place</option></select><span class="dest">—</span>
+            </div>
+            <div class="lane-a">
+              <span class="who"><span class="mark-dot" style="background:var(--line-strong)"></span>Unmarked <span class="count num">835</span></span>
+              <select><option>File by rules…</option></select><span class="dest">6 folders</span>
+            </div>
+          </div>
+          <div class="plan-a">
+            <div class="what"><b>312 files</b> move to “Keepers” · <b>96</b> go to the Trash<br><span class="muted tiny">Sidecars travel with their photos · Undo restores marks and edits</span></div>
+            <span class="grow"></span>
+            <button class="btn primary">Review plan…</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+<script src="shared.js"></script>
+</body>
+</html>

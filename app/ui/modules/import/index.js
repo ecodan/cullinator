@@ -1,6 +1,7 @@
 // Import: copy photos from a card or folder into a working folder, renamed and verified.
 // The core does everything (scan, plan, copy, prove); this screen collects the choices, shows
 // the plan before anything is written, and reports what happened.
+import { helpButton } from '../../core/ui.js';
 import { h, clear } from '../../core/dom.js';
 import { t, formatBytes, formatNumber } from '../../core/i18n.js';
 import { registerModule } from '../../core/registry.js';
@@ -85,6 +86,7 @@ function mount(host) {
   loadFromSettings();
   const page = h('div', { class: 'page import' });
   host.main.append(page);
+  host.toolbarEnd.append(helpButton('import'));
   let planTimer = null;
   let runConfirmed = false;
 

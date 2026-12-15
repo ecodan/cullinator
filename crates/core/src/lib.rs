@@ -1,5 +1,6 @@
 //! Cullinator core: owns all state and file access. Front ends (Tauri app, HTTP server, CLI)
 //! talk to it only through `api::Core`.
+pub mod agent;
 pub mod analysis;
 pub mod api;
 pub mod assistant;
@@ -13,6 +14,7 @@ pub mod decode;
 pub mod exif;
 pub(crate) mod helper_io;
 pub mod formats;
+pub mod help;
 pub mod imaging;
 pub mod import;
 pub mod organize;

@@ -1,0 +1,67 @@
+<template id="scene-superimpose-template">
+  <div data-composition-id="scene-superimpose" data-width="1280" data-height="720">
+    <div class="stage" id="s-superimpose-stage">
+      <div class="window">
+        <div class="bar"><i></i><i></i><i></i></div>
+        <video id="s-superimpose-video" data-start="0" data-duration="7.950" data-track-index="0" data-media-start="53.004"
+               src="../media/recording.mp4" muted playsinline></video>
+      </div>
+      <div class="chip" id="s-superimpose-chip">2 · Cull: superimpose</div>
+      <div class="keys"><div class="keycap" id="s-superimpose-k0"><span class="kc-key">O</span><span class="kc-text">superimpose</span></div><div class="keycap" id="s-superimpose-k1"><span class="kc-key">X</span><span class="kc-text">flip</span></div><div class="keycap" id="s-superimpose-k2"><span class="kc-key">X</span><span class="kc-text">flip</span></div><div class="keycap" id="s-superimpose-k3"><span class="kc-key">G</span><span class="kc-text">grid</span></div></div>
+      
+      <div class="captions"><div class="cg" id="s-superimpose-c0">Press O to stack two photos</div><div class="cg" id="s-superimpose-c1">on top of each other and</div><div class="cg" id="s-superimpose-c2">flip between them.</div><div class="cg" id="s-superimpose-c3">Blinks and soft focus show up</div><div class="cg" id="s-superimpose-c4">instantly.</div></div>
+      <audio id="s-superimpose-audio" data-start="0" data-duration="7.147" data-track-index="2" src="../media/audio/superimpose.wav" data-volume="1"></audio>
+    </div>
+    <style>
+      [data-composition-id="scene-superimpose"] { width: 1280px; height: 720px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif; }
+      [data-composition-id="scene-superimpose"] .stage { position: absolute; inset: 0; background: #16181c; overflow: hidden; }
+      [data-composition-id="scene-superimpose"] .window { position: absolute; left: 120px; top: 12px; width: 1040px; height: 609px;
+        background: #1a1c21; border: 1px solid #2c3037; border-radius: 10px; overflow: hidden; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+      [data-composition-id="scene-superimpose"] .bar { height: 24px; display: flex; align-items: center; gap: 7px; padding-left: 12px; background: #1e2126; }
+      [data-composition-id="scene-superimpose"] .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2c3037; display: block; }
+      [data-composition-id="scene-superimpose"] video { display: block; width: 1040px; height: 585px; }
+      [data-composition-id="scene-superimpose"] .chip { position: absolute; left: 134px; top: 48px; padding: 6px 12px; border-radius: 8px;
+        background: #1e2126; color: #e6e8eb; font-size: 20px; font-weight: 600; border: 1px solid #2c3037; }
+      [data-composition-id="scene-superimpose"] .keys { position: absolute; left: 0; width: 1280px; top: 535px; height: 56px;
+        display: flex; justify-content: center; align-items: center; }
+      [data-composition-id="scene-superimpose"] .keycap { position: absolute; display: flex; gap: 12px; align-items: center; padding: 8px 18px; border-radius: 12px;
+        background: #1e2126; border: 1px solid #2c3037; opacity: 0; white-space: nowrap; }
+      [data-composition-id="scene-superimpose"] .kc-key { color: #8fc0ff; font-size: 26px; font-weight: 600; }
+      [data-composition-id="scene-superimpose"] .kc-text { color: #a3a9b3; font-size: 20px; }
+      [data-composition-id="scene-superimpose"] .endcard { position: absolute; left: 270px; top: 210px; width: 740px; padding: 36px 40px; border-radius: 14px;
+        background: #1a1c21; border: 1px solid #2c3037; text-align: center; box-sizing: border-box; }
+      [data-composition-id="scene-superimpose"] .steps { display: flex; justify-content: center; align-items: center; gap: 22px; color: #e6e8eb; font-size: 40px; font-weight: 700; }
+      [data-composition-id="scene-superimpose"] .arrow { color: #8fc0ff; }
+      [data-composition-id="scene-superimpose"] .help { margin-top: 22px; color: #a3a9b3; font-size: 24px; }
+      [data-composition-id="scene-superimpose"] .captions { position: absolute; left: 0; width: 1280px; top: 635px; height: 70px; }
+      [data-composition-id="scene-superimpose"] .cg { position: absolute; left: 90px; width: 1100px; top: 0; text-align: center; color: #e6e8eb; font-size: 30px;
+        font-weight: 600; line-height: 1.25; opacity: 0; }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.from("#s-superimpose-stage", { opacity: 0, duration: 0.4, ease: "power2.out" }, 0);
+      tl.from("#s-superimpose-chip", { opacity: 0, y: -8, duration: 0.3, ease: "power2.out" }, 0.3);
+      tl.to("#s-superimpose-chip", { opacity: 0, duration: 0.3, ease: "power2.in" }, 2.5);
+      
+      const capWindows = [[1.061, 1.686], [1.686, 2.492], [2.492, 3.304], [3.304, 4.204]];
+      capWindows.forEach(function (w, i) {
+        const el = "#s-superimpose-k" + i;
+        const fade = Math.min(0.25, (w[1] - w[0]) / 2);
+        tl.fromTo(el, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: fade, ease: "power2.out" }, w[0]);
+        tl.to(el, { opacity: 0, duration: fade, ease: "power2.in" }, w[1] - fade);
+        tl.set(el, { opacity: 0, visibility: "hidden" }, w[1]);
+      });
+      const groups = [[0.09, 1.76], [1.76, 3.1100000000000003], [3.14, 4.54], [4.59, 6.2], [6.22, 7.14]];
+      groups.forEach(function (g, i) {
+        const el = "#s-superimpose-c" + i;
+        tl.fromTo(el, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.15, ease: "power2.out" }, g[0]);
+        tl.to(el, { opacity: 0, duration: 0.12, ease: "power2.in" }, g[1] - 0.12);
+        tl.set(el, { opacity: 0, visibility: "hidden" }, g[1]);
+      });
+      
+      window.__timelines["scene-superimpose"] = tl;
+    </script>
+  </div>
+</template>
