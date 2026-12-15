@@ -1914,3 +1914,142 @@ fn with_no_app_running_the_stdio_loop_owns_a_core_and_answers_line_by_line() {
     let status: Value = serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(status["open"], true);
 }
+
+// ---------- ACP: hosting an outside agent ----------
+
+use cullinator_core::agent::acp::{AcpSession, McpCommand, Update};
+use std::sync::atomic::AtomicBool;
+
+fn fake_agent_command() -> String {
+    format!("python3 {}", Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake_acp_agent.py").display())
+}
+
+fn start_fake(command: &str) -> Result<AcpSession, String> {
+    let mcp: McpCommand = McpCommand { command: "/path/to/cullinator".into(), args: vec!["mcp".into()], home: Some("/tmp/h".into()) };
+    AcpSession::start(command, Path::new("/tmp"), &mcp).map_err(|e| format!("{e:#}"))
+}
+
+fn prompt(session: &mut AcpSession, text: &str) -> (Result<String, String>, Vec<Update>) {
+    let mut seen: Vec<Update> = Vec::new();
+    let cancel: AtomicBool = AtomicBool::new(false);
+    let out = session.prompt(text, &mut |u| seen.push(u), &cancel).map_err(|e| format!("{e:#}"));
+    (out, seen)
+}
+
+#[test]
+fn an_acp_agent_streams_its_answer_and_is_given_cullinators_tools() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    assert_eq!(s.agent_name(), "fake-agent");
+    let (reply, seen) = prompt(&mut s, "hello");
+    assert_eq!(reply.unwrap(), "Hi there");
+    assert!(seen.iter().any(|u| matches!(u, Update::Text(t) if t == "Hi ")), "the text streams in pieces");
+    let (reply, _) = prompt(&mut s, "mcp please");
+    let servers: Value = serde_json::from_str(&reply.unwrap()).unwrap();
+    assert_eq!(servers[0]["name"], "cullinator");
+    assert_eq!(servers[0]["command"], "/path/to/cullinator");
+    assert_eq!(servers[0]["args"], json!(["mcp"]));
+    assert_eq!(servers[0]["env"], json!([{ "name": "CULLINATOR_HOME", "value": "/tmp/h" }]));
+}
+
+#[test]
+fn only_cullinators_own_tools_are_approved_and_everything_else_is_declined() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    let (reply, seen) = prompt(&mut s, "tool");
+    assert_eq!(reply.unwrap(), "ours:\"yes\";theirs:\"no\"");
+    assert!(seen.iter().any(|u| matches!(u, Update::Tool(t) if t.contains("list_photos"))));
+    assert!(seen.iter().any(|u| matches!(u, Update::Declined(t) if t.contains("rm -rf"))), "a declined request is shown to the person");
+}
+
+#[test]
+fn an_acp_agent_gets_no_file_or_terminal_access_and_refusals_and_deaths_are_reported() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    assert_eq!(prompt(&mut s, "fs").0.unwrap(), "fs-error");
+    let refusal: String = prompt(&mut s, "refuse").0.unwrap_err();
+    assert!(refusal.contains("declined"), "{refusal}");
+    let dead: String = prompt(&mut s, "die").0.unwrap_err();
+    assert!(dead.contains("stopped"), "{dead}");
+    assert!(start_fake("definitely-not-a-command-xyz").is_err());
+}
+
+#[test]
+fn stop_cancels_the_agents_turn() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    let cancel: std::sync::Arc<AtomicBool> = std::sync::Arc::new(AtomicBool::new(false));
+    let flag: std::sync::Arc<AtomicBool> = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    });
+    let started: Instant = Instant::now();
+    let out: String = s.prompt("slow", &mut |_| {}, &cancel).unwrap();
+    assert_eq!(out, "Stopped.");
+    assert!(started.elapsed() < Duration::from_secs(5));
+}
+
+fn use_outside_agent(core: &Arc<Core>, command: &str) {
+    let mut s: cullinator_core::settings::Settings = serde_json::from_value(core.handle(Request::GetSettings).unwrap()["settings"].clone()).unwrap();
+    s.outside_agent = command.to_string();
+    core.handle(Request::SaveSettings { settings: s }).unwrap();
+}
+
+/// Everything the Assistant announces until the turn ends.
+fn turn_events(rx: &std::sync::mpsc::Receiver<cullinator_core::Event>) -> Vec<cullinator_core::Event> {
+    let mut out: Vec<cullinator_core::Event> = Vec::new();
+    let start: Instant = Instant::now();
+    while start.elapsed() < Duration::from_secs(30) {
+        if let Ok(e) = rx.recv_timeout(Duration::from_millis(100)) {
+            let done: bool = matches!(e, cullinator_core::Event::AssistantDone { .. } | cullinator_core::Event::AssistantError { .. });
+            if matches!(e, cullinator_core::Event::AssistantText { .. } | cullinator_core::Event::AssistantTool { .. } | cullinator_core::Event::AssistantDone { .. } | cullinator_core::Event::AssistantError { .. }) {
+                out.push(e);
+            }
+            if done {
+                break;
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_assistant_panel_can_run_its_turns_through_an_outside_agent() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    use_outside_agent(&core, &fake_agent_command());
+    let status: Value = core.handle(Request::AssistantStatus).unwrap();
+    assert_eq!(status["configured"], true, "no provider key is needed when an outside agent is set");
+    let rx = core.subscribe();
+    core.handle(Request::AssistantSend { text: "hello".into(), context: json!({ "module": "cull" }) }).unwrap();
+    let events = turn_events(&rx);
+    assert!(events.iter().any(|e| matches!(e, cullinator_core::Event::AssistantText { text, .. } if text == "Hi there")), "{events:?}");
+    assert!(matches!(events.last(), Some(cullinator_core::Event::AssistantDone { text, .. }) if text == "Hi there"), "{events:?}");
+    let transcript: Value = core.handle(Request::AssistantTranscript).unwrap();
+    let roles: Vec<&str> = transcript["transcript"].as_array().unwrap().iter().map(|m| m["role"].as_str().unwrap()).collect();
+    assert_eq!(roles, vec!["user", "assistant"]);
+    // Its tool use and refused requests show as steps, and tool text splits the answer.
+    core.handle(Request::AssistantSend { text: "tool".into(), context: json!({}) }).unwrap();
+    let events = turn_events(&rx);
+    let steps: Vec<String> = events.iter().filter_map(|e| match e { cullinator_core::Event::AssistantTool { summary, .. } => Some(summary.clone()), _ => None }).collect();
+    assert!(steps.iter().any(|s| s.contains("list_photos")), "{steps:?}");
+    assert!(steps.iter().any(|s| s.contains("Declined") && s.contains("rm -rf")), "{steps:?}");
+    // New chat ends the agent's session; the next message starts a fresh one.
+    core.handle(Request::AssistantReset).unwrap();
+    core.handle(Request::AssistantSend { text: "hello".into(), context: json!({}) }).unwrap();
+    assert!(matches!(turn_events(&rx).last(), Some(cullinator_core::Event::AssistantDone { .. })));
+}
+
+#[test]
+fn an_outside_agent_that_will_not_start_or_dies_is_reported_and_recovers() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let rx = core.subscribe();
+    use_outside_agent(&core, "definitely-not-a-command-xyz");
+    core.handle(Request::AssistantSend { text: "hello".into(), context: json!({}) }).unwrap();
+    assert!(matches!(turn_events(&rx).last(), Some(cullinator_core::Event::AssistantError { .. })));
+    use_outside_agent(&core, &fake_agent_command());
+    core.handle(Request::AssistantSend { text: "die".into(), context: json!({}) }).unwrap();
+    let events = turn_events(&rx);
+    assert!(matches!(events.last(), Some(cullinator_core::Event::AssistantError { message, .. }) if message.contains("stopped")), "{events:?}");
+    // The next message starts the agent again.
+    core.handle(Request::AssistantSend { text: "hello".into(), context: json!({}) }).unwrap();
+    assert!(matches!(turn_events(&rx).last(), Some(cullinator_core::Event::AssistantDone { .. })));
+}

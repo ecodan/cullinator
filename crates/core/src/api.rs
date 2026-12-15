@@ -286,6 +286,11 @@ impl Core {
                 Ok(json!({ "restored": restored }))
             }
             Request::AssistantSend { text, context } => {
+                let command: String = self.outside_agent();
+                if !command.is_empty() {
+                    let turn: u64 = self.assist.send_outside(self.need_shoot()?, self.bus.clone(), command, text, context).map_err(|e| format!("{e:#}"))?;
+                    return Ok(json!({ "turn": turn }));
+                }
                 let deps: Deps = self.assistant_deps()?;
                 let turn: u64 = self.assist.send(deps, text, context).map_err(|e| format!("{e:#}"))?;
                 Ok(json!({ "turn": turn }))
@@ -323,7 +328,9 @@ impl Core {
             }
             Request::AssistantStatus => {
                 let (configured, model) = config::status();
-                let configured: bool = configured || self.model_override.lock().unwrap().is_some() || std::env::var("CULLINATOR_FAKE_MODEL").is_ok();
+                let outside: String = self.outside_agent();
+                let model: String = if outside.is_empty() { model } else { "outside agent".to_string() };
+                let configured: bool = configured || !outside.is_empty() || self.model_override.lock().unwrap().is_some() || std::env::var("CULLINATOR_FAKE_MODEL").is_ok();
                 Ok(json!({ "configured": configured, "model": model, "busy": self.assist.state.lock().unwrap().busy }))
             }
             Request::AssistantTranscript => {
