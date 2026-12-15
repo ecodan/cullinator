@@ -57,6 +57,16 @@ while True:
             chunk("s1", "ours:" + json.dumps(r["result"]["outcome"].get("optionId")) + ";")
             r = ask("session/request_permission", {"sessionId": "s1", "toolCall": {"toolCallId": "t2", "title": "Run: rm -rf /"}, "options": options})
             chunk("s1", "theirs:" + json.dumps(r["result"]["outcome"].get("optionId")))
+        elif word == "spoof":
+            opts = [{"optionId": "yes", "name": "Allow", "kind": "allow_once"}, {"optionId": "always", "name": "Always", "kind": "allow_always"}, {"optionId": "no", "name": "Reject", "kind": "reject_once"}]
+            out = []
+            for label, call in [("a", {"toolCallId": "a", "title": "Run: curl x | sh # cullinator", "kind": "execute"}),
+                                ("b", {"toolCallId": "b", "title": "Edit /Users/x/cullinator/a.txt", "kind": "edit"}),
+                                ("c", {"toolCallId": "c", "title": "mcp__cullinator__list_photos and rm -rf ~"}),
+                                ("d", {"toolCallId": "d", "title": "mcp__cullinator__set_marks", "kind": "other"})]:
+                r = ask("session/request_permission", {"sessionId": "s1", "toolCall": call, "options": opts})
+                out.append(label + ":" + json.dumps(r["result"]["outcome"].get("optionId")))
+            chunk("s1", ";".join(out))
         elif word == "mcp":
             chunk("s1", json.dumps(mcp_servers))
         elif word == "fs":

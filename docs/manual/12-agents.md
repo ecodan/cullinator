@@ -19,7 +19,9 @@ With the switch on, an agent can still never:
 - overwrite a file during an Import or an Organize run,
 - edit a photo file (Cullinator never does).
 
-An Organize run also needs the counts from a plan the agent has just looked at, so a folder that changed since is refused, exactly as for you.
+An agent can run a filing plan it worked out itself; you do not have to review it first. It does need the counts from a plan just worked out, so a folder that changed since is refused, exactly as for you. Because nothing is deleted for good and no file is overwritten, a run can be undone from the Organize screen.
+
+The switch limits Cullinator's own tools. It cannot limit an agent that can run commands or edit files on your Mac by other means: run such an agent in its most restrictive permission mode, and only connect agents you trust.
 
 ## Connecting an agent
 
@@ -64,7 +66,8 @@ If the app is not running, `mcp` works on its own. Give it a folder: `cull mcp ~
 | `list_photos`, `get_photo` | Photos with path, mark, stars, camera and capture time, and what local recognition found | No |
 | `read_help` | Look up this manual | No |
 | `organize_templates`, `organize_try`, `organize_plan`, `organize_status` | Example rules, where rules would file one made-up photo, the plan for the open folder (nothing moves), and progress | No |
-| `import_sources`, `import_scan`, `import_plan`, `import_status` | Cards that are plugged in, read a source, preview an import (nothing is written), and progress | No |
+| `import_sources`, `import_plan`, `import_status` | Cards that are plugged in, preview an import of the scanned source (nothing is written), and progress | No |
+| `import_scan` | Read a card or folder (it becomes the scan the Import screen shows) | Yes |
 | `open_folder` | Open a folder | Yes |
 | `set_marks`, `set_stars` | Set Keep, Dump, Skip or none, and stars 0 to 5. Stars go to `.xmp` sidecars when that setting is on | Yes |
 | `organize_set_rules` | Put a rule set on the Organize screen for you to review | Yes |
@@ -77,7 +80,7 @@ Lists come in pages of at most 200 photos, and say how many more there are.
 
 Instead of an API key, the Assistant panel can send your messages to an agent on your Mac that speaks the Agent Client Protocol. In **Settings**, then **Outside agents**, type the command that starts it under **Outside agent for the Assistant**. Leave it empty to use the provider and key from [chapter 6](help:06-assistant).
 
-The panel, the transcript and **Stop** work as before. The agent uses Cullinator's tools above, so changes still need the switch, and it gets no access to your files or Terminal through Cullinator. If it asks permission for anything other than Cullinator's tools, Cullinator says no and shows a **Declined** step. Press **New chat** to start the agent over.
+The panel, the transcript and **Stop** work as before. The agent uses Cullinator's tools above, so changes through Cullinator still need the switch. Cullinator offers it no file or Terminal service and says no to any permission request that is not for one of Cullinator's tools, showing a **Declined** step; but what the agent can do on its own is up to its own permission settings, so use its most restrictive mode. Press **New chat** to start the agent over.
 
 ## If it does not work
 

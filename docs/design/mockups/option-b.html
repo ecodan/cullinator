@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option B · Native — Cullinator UI directions</title>
+<link rel="stylesheet" href="shared.css">
+<style>
+  /* Option B: a calm, native three-pane window. Structure stays; the noise goes. */
+  .top-b { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px; background: var(--raised); border-bottom: 1px solid var(--line); }
+  .top-b .shoot { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .top-b .shoot .name { font-weight: 600; font-size: 13.5px; }
+  .top-b .shoot .path { color: var(--muted); font-size: 11px; }
+  .top-b .right { justify-self: end; display: flex; align-items: center; gap: 8px; }
+  .top-b .right .search { width: 190px; }
+  .body-b { flex: 1; min-height: 0; display: flex; }
+  .side-b { width: 236px; flex: none; background: var(--panel); border-right: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+  .side-b .group { display: flex; flex-direction: column; gap: 2px; }
+  .side-b .group + .group { border-top: 1px solid var(--line); padding-top: 10px; }
+  .tree-b { display: flex; flex-direction: column; gap: 1px; }
+  .tree-b .row-b { display: flex; align-items: center; gap: 7px; padding: 4px 7px; border-radius: 5px; font-size: 12.5px; }
+  .tree-b .row-b .ic { width: 13px; height: 13px; color: var(--muted); }
+  .tree-b .row-b .count { margin-left: auto; color: var(--muted); font-size: 11px; }
+  .tree-b .row-b[aria-current="true"] { background: var(--accent-strong); color: var(--on-accent); }
+  .tree-b .row-b[aria-current="true"] .ic, .tree-b .row-b[aria-current="true"] .count { color: var(--on-accent); opacity: .85; }
+  .tree-b .row-b.indent { padding-left: 27px; }
+  .side-b .foot { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); }
+  .main-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .toolbar-b { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+  .toolbar-b h2 { font-size: 14.5px; font-weight: 650; }
+  .toolbar-b .count { color: var(--muted); font-size: 12px; }
+  .grid-b { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 12px; padding: 14px; }
+  .tile-b { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
+  .tile-b .pic-b { flex: 1; min-height: 0; position: relative; background: var(--photo-bg); }
+  .tile-b .pic-b .ph { position: absolute; inset: 0; }
+  .tile-b .cap-b { padding: 7px 10px 9px; display: flex; flex-direction: column; gap: 2px; }
+  .tile-b .cap-b .line1 { display: flex; align-items: center; gap: 6px; }
+  .tile-b .cap-b .name { font-size: 12px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tile-b .cap-b .meta { font-size: 10.5px; color: var(--muted); }
+  .tile-b .badge { position: absolute; left: 7px; top: 7px; }
+  .tile-b .scorechip { position: absolute; right: 7px; top: 7px; display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 5px; background: var(--bg); font-size: 10.5px; }
+  .tile-b .scorechip .ic { width: 10px; height: 10px; color: var(--picked); }
+  .tile-b .edited { position: absolute; left: 7px; bottom: 7px; display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border-radius: 5px; background: var(--accent-strong); color: var(--on-accent); font-size: 10px; font-weight: 600; }
+  .tile-b .edited .ic { width: 10px; height: 10px; }
+  .tile-b.cursor { border-color: var(--accent); }
+  .tile-b.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+  .tile-b .selcheck { position: absolute; right: 7px; bottom: 7px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--on-accent-soft); display: grid; place-items: center; }
+  .tile-b .selcheck .ic { width: 10px; height: 10px; stroke-width: 3; }
+  .insp-b { width: 286px; flex: none; background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .insp-head { display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .insp-head .t { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .insp-head .t b { font-size: 12.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .insp-head .t span { font-size: 10.5px; color: var(--muted); }
+  .insp-sec { padding: 11px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+  .insp-sec .label { font-size: 11px; }
+  .markbtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .markbtns .btn { min-height: 30px; padding: 0 4px; font-size: 11.5px; gap: 5px; }
+  .markbtns .ic { width: 13px; height: 13px; }
+  .markbtns .keep.on { background: var(--keep-soft); border-color: var(--keep); color: var(--keep); }
+  .markbtns .dump.on { background: var(--dump-soft); border-color: var(--dump); color: var(--dump); }
+  .markbtns .skip.on { background: var(--raised); border-color: var(--skip); color: var(--text); }
+  .dl-b { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 11.5px; }
+  .dl-b dt { color: var(--muted); }
+  .dl-b dd { text-align: right; font-variant-numeric: tabular-nums; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .editrow-b { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+  .editrow-b .k { color: var(--muted); width: 78px; }
+  .editrow-b .v { font-variant-numeric: tabular-nums; }
+  .insp-foot { margin-top: auto; padding: 10px 14px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+  .status-b .ok { color: var(--keep); display: inline-flex; align-items: center; gap: 5px; }
+  .status-b .ok .ic { width: 11px; height: 11px; stroke-width: 2.6; }
+
+  /* details */
+  .mini-b { display: grid; grid-template-columns: 1fr 248px; min-height: 340px; }
+  .mini-b .left { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; border-right: 1px solid var(--line); }
+  .mini-b .right { padding: 16px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+  .mini-b h3 { font-size: 14.5px; font-weight: 650; }
+  .mini-b h4 { font-size: 12px; font-weight: 650; margin-top: 4px; }
+  .sum-b { background: var(--raised); border: 1px solid var(--line-strong); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 9px; box-shadow: 0 10px 26px var(--shadow); }
+  .sum-b .big:not(.btn) { font-size: 26px; font-weight: 680; letter-spacing: -0.02em; }
+  .sum-b .big:not(.btn) small { display: block; font-size: 11.5px; font-weight: 450; color: var(--muted); letter-spacing: 0; }
+  .sum-b .stat { display: flex; justify-content: space-between; font-size: 11.5px; }
+  .sum-b .stat dt { color: var(--muted); }
+  .sum-b .stat dd { font-variant-numeric: tabular-nums; }
+  .lanes-b { display: flex; flex-direction: column; gap: 5px; }
+  .lane-b { display: grid; grid-template-columns: 100px 1fr auto; align-items: center; gap: 10px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); font-size: 12px; }
+  .lane-b.on { border-color: var(--accent); background: var(--accent-soft); }
+  .lane-b .who { display: flex; align-items: center; gap: 7px; font-weight: 550; }
+  .lane-b .who .count { color: var(--muted); font-weight: 450; font-size: 11px; }
+  .lane-b select { width: 100%; min-height: 25px; font-size: 11.5px; }
+  .rules-b { display: flex; flex-direction: column; gap: 5px; }
+  .rule-b { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 11.5px; }
+  .rule-b .grip { color: var(--muted); letter-spacing: 1px; }
+  .rule-b .rname { font-weight: 600; width: 104px; }
+  .rule-b .cond { color: var(--muted); flex: 1; }
+  .rule-b .dest { color: var(--accent); }
+  .stats-b { display: flex; gap: 18px; }
+  .stats-b div { display: flex; flex-direction: column; }
+  .stats-b b { font-size: 21px; font-weight: 680; font-variant-numeric: tabular-nums; }
+  .stats-b b.keep { color: var(--keep); }
+  .stats-b b.dump { color: var(--dump); }
+  .stats-b span { font-size: 10.5px; color: var(--muted); }
+  .plan-list { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; }
+  .plan-list li { display: flex; justify-content: space-between; gap: 10px; }
+  .plan-list .muted { font-variant-numeric: tabular-nums; }
+  .danger-b .btn { max-width: 100%; white-space: normal; text-align: left; height: auto; padding: 6px 10px; }
+  .danger-b { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <header class="draw-head">
+    <div class="titles">
+      <span class="eyebrow">Option B</span>
+      <h1>Native — a calm three-pane window</h1>
+      <p>The same structure as today, but with a real type scale, sentence-case sections, quiet selection and one clear accent. Filters stay visible in a collapsible sidebar; the inspector appears only when something is selected. Cards are reserved for the plan and review summaries.</p>
+    </div>
+    <nav>
+      <a href="index.html">Compare</a>
+      <a href="current.html">Current</a>
+      <a href="option-a.html">A · Quiet</a>
+      <a href="option-b.html" aria-current="page">B · Native</a>
+      <a href="option-c.html">C · Darkroom</a>
+      <a href="option-d.html">D · Studio</a>
+    </nav>
+  </header>
+
+  <section class="window" aria-label="Cull grid, option B">
+    <div class="top-b">
+      <div class="shoot">
+        <button class="btn quiet icon" title="Choose folder"><svg class="ic"><use href="#i-folder"/></svg></button>
+        <span class="name">Lofoten</span><span class="path">~/Pictures/Lofoten</span>
+        <svg class="ic" style="width:12px;height:12px;color:var(--muted)"><use href="#i-chevron"/></svg>
+      </div>
+      <div class="seg" role="tablist" aria-label="Workspace">
+        <button class="btn" role="tab">Import</button>
+        <button class="btn" role="tab" aria-selected="true">Cull</button>
+        <button class="btn" role="tab">Organize</button>
+      </div>
+      <div class="right">
+        <label class="search"><svg class="ic"><use href="#i-search"/></svg><input type="search" placeholder="Search"></label>
+        <button class="btn"><svg class="ic"><use href="#i-sparkle"/></svg>Assistant</button>
+        <button class="btn icon" title="Settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+      </div>
+    </div>
+
+    <div class="body-b">
+      <aside class="side-b">
+        <div class="group">
+          <button class="disclosure" aria-expanded="true"><svg class="ic"><use href="#i-chevron-r"/></svg>Folders</button>
+          <div class="tree-b">
+            <div class="row-b" aria-current="true"><svg class="ic"><use href="#i-image"/></svg><span>Entire shoot</span><span class="count num">1,284</span></div>
+            <div class="row-b indent"><span>100CANON</span><span class="count num">512</span></div>
+            <div class="row-b indent"><span>101CANON</span><span class="count num">498</span></div>
+            <div class="row-b indent"><span>102NIKON</span><span class="count num">274</span></div>
+          </div>
+        </div>
+        <div class="group">
+          <button class="disclosure" aria-expanded="true"><svg class="ic"><use href="#i-chevron-r"/></svg>Marks</button>
+          <label class="check"><span class="box"></span><span class="mark-dot keep"></span>Keep<span class="count num">312</span></label>
+          <label class="check"><span class="box"></span><span class="mark-dot dump"></span>Dump<span class="count num">96</span></label>
+          <label class="check"><span class="box"></span><span class="mark-dot skip"></span>Skip<span class="count num">41</span></label>
+          <label class="check"><span class="box"></span>Unmarked<span class="count num">835</span></label>
+        </div>
+        <div class="group">
+          <button class="disclosure" aria-expanded="true"><svg class="ic"><use href="#i-chevron-r"/></svg>Score</button>
+          <div class="row" style="justify-content:space-between">
+            <span class="stars"><svg class="ic"><use href="#i-star"/></svg><svg class="ic"><use href="#i-star"/></svg><svg class="ic"><use href="#i-star"/></svg><svg class="ic"><use href="#i-star"/></svg><svg class="ic"><use href="#i-star"/></svg></span>
+            <span class="muted small">&amp; up</span>
+          </div>
+          <label class="check"><span class="box"></span>Hide unscored<span class="count num">604</span></label>
+        </div>
+        <div class="group">
+          <button class="disclosure" aria-expanded="false"><svg class="ic"><use href="#i-chevron-r"/></svg>Camera<span class="count muted small" style="margin-left:auto">2</span></button>
+          <button class="disclosure" aria-expanded="false"><svg class="ic"><use href="#i-chevron-r"/></svg>File type<span class="count muted small" style="margin-left:auto">5</span></button>
+          <button class="disclosure" aria-expanded="false"><svg class="ic"><use href="#i-chevron-r"/></svg>Contains<span class="count muted small" style="margin-left:auto">8</span></button>
+        </div>
+        <div class="foot"><button class="btn quiet small"><svg class="ic" style="width:12px;height:12px"><use href="#i-plus"/></svg>Save current filter</button></div>
+      </aside>
+
+      <main class="main-b">
+        <div class="toolbar-b">
+          <h2>All photos</h2><span class="count num">1,284</span>
+          <span class="chip">Contains · Mountains <span class="x"><svg class="ic" style="width:9px;height:9px"><use href="#i-x"/></svg></span></span>
+          <span class="grow"></span>
+          <span class="muted small">Sort</span><select><option>Capture time</option></select>
+          <div class="seg" aria-label="View">
+            <button class="btn" aria-pressed="true" title="Grid"><svg class="ic"><use href="#i-grid"/></svg></button>
+            <button class="btn" aria-pressed="false" title="Single"><svg class="ic"><use href="#i-single"/></svg></button>
+            <button class="btn" aria-pressed="false" title="Compare"><svg class="ic"><use href="#i-compare"/></svg></button>
+          </div>
+        </div>
+
+        <div class="grid-b">
+          <div class="tile-b cursor">
+            <div class="pic-b"><div class="ph p1"></div><span class="badge keep">Keep</span></div>
+            <div class="cap-b"><span class="name">IMG_4821.CR3</span><span class="meta">Canon EOS R5 · 45 MP</span></div>
+          </div>
+          <div class="tile-b">
+            <div class="pic-b"><div class="ph p2"></div><span class="scorechip"><svg class="ic"><use href="#i-star"/></svg>4</span></div>
+            <div class="cap-b"><span class="name">IMG_4822.CR3</span><span class="meta">Canon EOS R5 · 45 MP</span></div>
+          </div>
+          <div class="tile-b sel">
+            <div class="pic-b"><div class="ph p3"></div><span class="badge keep">Keep</span><span class="edited"><svg class="ic"><use href="#i-crop"/></svg>Edited</span><span class="selcheck"><svg class="ic"><use href="#i-check"/></svg></span></div>
+            <div class="cap-b"><span class="name">IMG_4823.CR3</span><span class="meta">Canon EOS R5 · 45 MP</span></div>
+          </div>
+          <div class="tile-b">
+            <div class="pic-b"><div class="ph p4 dim"></div><span class="badge dump">Dump</span></div>
+            <div class="cap-b"><span class="name">IMG_4824.CR3</span><span class="meta">Canon EOS R5 · 45 MP</span></div>
+          </div>
+          <div class="tile-b">
+            <div class="pic-b"><div class="ph p5"></div></div>
+            <div class="cap-b"><span class="name">IMG_4825.CR3</span><span class="meta">Canon EOS R5 · 45 MP</span></div>
+          </div>
+          <div class="tile-b">
+            <div class="pic-b"><div class="ph p6"></div><span class="scorechip"><svg class="ic"><use href="#i-star"/></svg>3</span></div>
+            <div class="cap-b"><span class="name">IMG_4826.CR3</span><span class="meta">Canon EOS R5 · 45 MP</span></div>
+          </div>
+          <div class="tile-b">
+            <div class="pic-b"><div class="ph p7"></div><span class="badge skip">Skip</span></div>
+            <div class="cap-b"><span class="name">DSC_1042.NEF</span><span class="meta">Nikon Z6 II · 24 MP</span></div>
+          </div>
+          <div class="tile-b">
+            <div class="pic-b"><div class="ph p8"></div></div>
+            <div class="cap-b"><span class="name">DSC_1043.NEF</span><span class="meta">Nikon Z6 II · 24 MP</span></div>
+          </div>
+          <div class="tile-b">
+            <div class="pic-b"><div class="ph p9"></div><span class="scorechip"><svg class="ic"><use href="#i-star"/></svg>5</span><span class="edited"><svg class="ic"><use href="#i-crop"/></svg>Edited</span></div>
+            <div class="cap-b"><span class="name">_DSC0987.ARW</span><span class="meta">Sony A7 IV · 33 MP</span></div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="insp-b">
+        <div class="insp-head">
+          <span class="t"><b>IMG_4823.CR3</b><span>3 of 1,284 · raw + sidecar</span></span>
+          <span class="grow"></span>
+          <button class="btn quiet icon" style="min-height:24px;width:24px" title="Close inspector"><svg class="ic" style="width:12px;height:12px"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="insp-sec">
+          <span class="label">Mark</span>
+          <div class="markbtns">
+            <button class="btn keep on"><svg class="ic"><use href="#i-check"/></svg>Keep</button>
+            <button class="btn dump"><svg class="ic"><use href="#i-x"/></svg>Dump</button>
+            <button class="btn skip"><svg class="ic"><use href="#i-flag"/></svg>Skip</button>
+          </div>
+        </div>
+        <div class="insp-sec">
+          <span class="label">Score</span>
+          <div class="row" style="justify-content:space-between">
+            <span class="stars"><svg class="ic on"><use href="#i-star"/></svg><svg class="ic on"><use href="#i-star"/></svg><svg class="ic on"><use href="#i-star"/></svg><svg class="ic on"><use href="#i-star"/></svg><svg class="ic"><use href="#i-star"/></svg></span>
+            <span class="muted small num">4 / 5</span>
+          </div>
+        </div>
+        <div class="insp-sec">
+          <span class="label">Details</span>
+          <dl class="dl-b">
+            <dt>Camera</dt><dd>Canon EOS R5</dd>
+            <dt>Lens</dt><dd>RF 24–70mm F2.8</dd>
+            <dt>Exposure</dt><dd>1/500 · ƒ/2.8 · ISO 400</dd>
+            <dt>Captured</dt><dd>8 Nov 2026 · 14:32</dd>
+            <dt>File</dt><dd>45 MP · CR3 · 52 MB</dd>
+          </dl>
+        </div>
+        <div class="insp-sec">
+          <span class="label">Contains <span style="font-weight:450">· on-device</span></span>
+          <div class="chips"><span class="chip neutral">Mountains</span><span class="chip neutral">Water</span><span class="chip neutral">Backlit</span></div>
+        </div>
+        <div class="insp-sec">
+          <span class="label">Quick edits</span>
+          <div class="editrow-b"><span class="k">Crop</span><span class="v">4 : 5</span></div>
+          <div class="editrow-b"><span class="k">Exposure</span><span class="v">+0.30</span></div>
+          <div class="editrow-b"><span class="k">Straighten</span><span class="v">+1.2°</span></div>
+          <div class="row" style="margin-top:2px"><button class="btn small">Open editor</button><button class="btn quiet small">Reset</button></div>
+        </div>
+        <div class="insp-foot">
+          <span class="muted small">3 selected</span>
+          <span class="grow"></span>
+          <button class="btn small"><svg class="ic" style="width:12px;height:12px;color:var(--keep)"><use href="#i-check"/></svg>Keep</button>
+          <button class="btn quiet icon small" title="More actions"><svg class="ic"><use href="#i-more"/></svg></button>
+        </div>
+      </aside>
+    </div>
+
+    <div class="statusbar status-b">
+      <span class="num">1,284 photos · 18.4 GB</span>
+      <span>·</span><span>Filter: contains Mountains</span>
+      <span class="grow"></span>
+      <span class="ok"><svg class="ic"><use href="#i-check"/></svg>XMP sidecars up to date</span>
+      <span>·</span>
+      <span>Press <span class="key">?</span> for shortcuts</span>
+    </div>
+  </section>
+
+  <div class="details">
+    <section>
+      <div class="detail-head"><h2>Import · review</h2><p>An elevated summary card holds the one primary action.</p></div>
+      <div class="mini">
+        <div class="mini-b">
+          <div class="left">
+            <h3>Review import</h3>
+            <dl class="dl-b" style="grid-template-columns:96px 1fr;text-align:left">
+              <dt>From</dt><dd style="text-align:left">Canon EOS R5 · /Volumes/CARD-A</dd>
+              <dt>To</dt><dd style="text-align:left">~/Pictures/Lofoten/2026-11-08</dd>
+              <dt>Naming</dt><dd style="text-align:left">Original filenames · 2026-11-08 subfolder</dd>
+              <dt>Metadata</dt><dd style="text-align:left">© 2026 Dan · camera codes kept</dd>
+              <dt>Duplicates</dt><dd style="text-align:left">12 already in destination — skipped</dd>
+            </dl>
+            <hr class="divider">
+            <div class="disc"><svg class="ic"><use href="#i-chevron-r"/></svg>Advanced <span class="muted">· verify, manifest, sidecar options</span></div>
+            <label class="check"><span class="box on"><svg class="ic"><use href="#i-check"/></svg></span>Verify every copy by read-back hash</label>
+            <label class="check"><span class="box on"><svg class="ic"><use href="#i-check"/></svg></span>Write a manifest of imported files</label>
+            <label class="check"><span class="box"><svg class="ic"><use href="#i-check"/></svg></span>Eject the card when finished</label>
+          </div>
+          <div class="right">
+            <div class="sum-b">
+              <span class="label">Ready to import</span>
+              <div class="big num">248 files<small>18.4 GB · about 6 minutes</small></div>
+              <dl style="display:flex;flex-direction:column;gap:5px">
+                <div class="stat"><dt>New</dt><dd class="num">248</dd></div>
+                <div class="stat"><dt>Already there</dt><dd class="num">12</dd></div>
+                <div class="stat"><dt>Conflicts</dt><dd class="num">0</dd></div>
+              </dl>
+              <button class="btn primary big">Import 248 files</button>
+              <button class="btn quiet small">Back to naming</button>
+              <span class="muted tiny">Nothing is written until you start. The source is never modified.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="detail-head"><h2>Organize · one lane at a time</h2><p>Rules are edited inline; the plan stays in view.</p></div>
+      <div class="mini">
+        <div class="mini-b">
+          <div class="left">
+            <h3>Filing lanes</h3>
+            <div class="lanes-b">
+              <div class="lane-b"><span class="who"><span class="mark-dot keep"></span>Keep <span class="count num">312</span></span><select><option>Move to folder</option></select><span class="muted small">Keepers/</span></div>
+              <div class="lane-b"><span class="who"><span class="mark-dot dump"></span>Dump <span class="count num">96</span></span><select><option>Move to Trash</option></select><span class="muted small">Trash</span></div>
+              <div class="lane-b"><span class="who"><span class="mark-dot skip"></span>Skip <span class="count num">41</span></span><select><option>Leave in place</option></select><span class="muted small">—</span></div>
+              <div class="lane-b on"><span class="who"><span class="mark-dot" style="background:var(--line-strong)"></span>Unmarked <span class="count num">835</span></span><select><option>File by rules</option></select><span class="muted small">6 folders</span></div>
+            </div>
+            <h4>Rules for Unmarked <span class="muted" style="font-weight:450">· first match wins</span></h4>
+            <div class="rules-b">
+              <div class="rule-b"><span class="grip">⠿</span><span class="rname">Bodies</span><span class="cond">camera is Canon EOS R5</span><span class="dest">Canon/</span></div>
+              <div class="rule-b"><span class="grip">⠿</span><span class="rname">Nikon</span><span class="cond">camera is Nikon Z6 II</span><span class="dest">Nikon/</span></div>
+              <div class="rule-b"><span class="grip">⠿</span><span class="rname">Phone</span><span class="cond">file type is HEIC</span><span class="dest">Phone/</span></div>
+              <div class="rule-b"><span class="grip">⠿</span><span class="rname">Everything else</span><span class="cond">always</span><span class="dest">Other/</span></div>
+            </div>
+            <button class="btn quiet small" style="align-self:flex-start"><svg class="ic" style="width:12px;height:12px"><use href="#i-plus"/></svg>Add rule</button>
+          </div>
+          <div class="right">
+            <div class="sum-b">
+              <span class="label">Plan preview</span>
+              <div class="stats-b">
+                <div><b class="keep num">312</b><span>to Keepers</span></div>
+                <div><b class="dump num">96</b><span>to Trash</span></div>
+                <div><b class="num">835</b><span>by rules</span></div>
+              </div>
+              <ul class="plan-list">
+                <li><span>Keepers/</span><span class="muted">312</span></li>
+                <li><span>Canon/</span><span class="muted">412</span></li>
+                <li><span>Nikon/</span><span class="muted">241</span></li>
+                <li><span>Phone/</span><span class="muted">96</span></li>
+                <li><span>Other/</span><span class="muted">86</span></li>
+              </ul>
+              <button class="btn primary big">Review plan…</button>
+              <span class="muted tiny">Refused if counts change. Undo restores marks and edits.</span>
+              <div class="danger-b"><button class="btn danger small"><svg class="ic" style="width:12px;height:12px"><use href="#i-trash"/></svg>Remove dumps permanently…</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+<script src="shared.js"></script>
+</body>
+</html>

@@ -132,12 +132,12 @@ pub struct Core {
     /// A stand-in model (tests); when set, no provider is contacted.
     model_override: std::sync::Mutex<Option<Arc<dyn Model>>>,
     /// The filter of the most recent `query`: what the grid shows, so outside agents can ask for "the photos in scope".
-    scope: std::sync::Mutex<Filter>,
+    scope: std::sync::Mutex<(Filter, Sort)>,
 }
 
 impl Core {
     pub fn new() -> Arc<Core> {
-        Arc::new(Core { shoot: RwLock::new(None), settings: RwLock::new(Settings::load()), bus: EventBus::default(), assist: Arc::new(Assistant::default()), import: Arc::new(crate::import::Jobs::default()), organize: Arc::new(crate::organize::Jobs::default()), model_override: std::sync::Mutex::new(None), scope: std::sync::Mutex::new(Filter::default()) })
+        Arc::new(Core { shoot: RwLock::new(None), settings: RwLock::new(Settings::load()), bus: EventBus::default(), assist: Arc::new(Assistant::default()), import: Arc::new(crate::import::Jobs::default()), organize: Arc::new(crate::organize::Jobs::default()), model_override: std::sync::Mutex::new(None), scope: std::sync::Mutex::new((Filter::default(), Sort::default())) })
     }
 
     #[doc(hidden)]
@@ -168,13 +168,17 @@ impl Core {
     }
 
     /// The filter the grid last asked for (everything until a folder has been queried).
-    pub fn scope(&self) -> Filter {
+    pub fn scope(&self) -> (Filter, Sort) {
         self.scope.lock().unwrap().clone()
     }
 
     /// Whether outside agents may change things (the person's Settings switch).
+    /// Read from the settings file each time, so turning it off in the app stops an agent that
+    /// started earlier, and a stale copy in memory is never saved back over the person's choice.
     pub fn agents_may_change(&self) -> bool {
-        self.settings.read().unwrap().agents_may_change
+        let on: bool = Settings::load().agents_may_change;
+        self.settings.write().unwrap().agents_may_change = on;
+        on
     }
 
     /// The command that starts the person's outside agent, empty when none is set.
@@ -229,6 +233,7 @@ impl Core {
         std::thread::spawn(move || {
             cache::enforce_limit(limit);
         });
+        *self.scope.lock().unwrap() = (Filter::default(), Sort::default());
         self.bus.emit(Event::Opened);
         self.status()
     }
@@ -263,7 +268,7 @@ impl Core {
             Request::HelpSearch { query } => Ok(json!(crate::help::search(&query))),
             Request::List => Ok(json!({ "items": self.need_shoot()?.items() })),
             Request::Query { filter, sort } => {
-                *self.scope.lock().unwrap() = filter.clone();
+                *self.scope.lock().unwrap() = (filter.clone(), sort.clone());
                 let (ids, counts) = self.need_shoot()?.query(&filter, &sort);
                 Ok(json!({ "ids": ids, "counts": counts }))
             }

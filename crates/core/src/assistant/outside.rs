@@ -48,11 +48,11 @@ impl Assistant {
     fn run_outside(&self, shoot: &Arc<Shoot>, bus: &EventBus, turn: u64, command: &str, text: &str, context: &Value) -> Result<String> {
         let screen: String = self.screen_block(shoot, context);
         self.state.lock().unwrap().transcript.push(json!({ "role": "user", "turn": turn, "text": text }));
-        let mut slot = self.outside.lock().unwrap();
+        let mut slot: std::sync::MutexGuard<Option<(String, AcpSession)>> = self.outside.lock().unwrap();
         let mut fresh: bool = false;
         if slot.as_ref().map(|(c, _)| c != command).unwrap_or(true) {
             *slot = None;
-            let session: AcpSession = AcpSession::start(command, &shoot.root, &mcp_command())?;
+            let session: AcpSession = AcpSession::start(command, &shoot.root, &mcp_command(), &self.cancel)?;
             *slot = Some((command.to_string(), session));
             fresh = true;
         }

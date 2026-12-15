@@ -33,8 +33,14 @@ pub fn serve_lines<R: BufRead, W: Write>(core: &Core, input: R, mut out: W) -> s
 /// Listen for agents on `socket_path()` in the background. Fails if another app already does.
 pub fn serve_socket(core: Arc<Core>) -> Result<()> {
     let path: PathBuf = socket_path();
+    // A Unix socket path must fit in 104 bytes; say so rather than quietly serving nobody.
+    if path.as_os_str().len() > 100 {
+        bail!("{} is too long for a socket; use a shorter CULLINATOR_HOME", path.display());
+    }
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("making {}", dir.display()))?;
+        // The folder is private too, so the socket is never reachable between bind and chmod.
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
     if connect_running().is_some() {
         bail!("another Cullinator is already serving agents on {}", path.display());
@@ -90,7 +96,7 @@ fn forward<R: BufRead, W: Write + Send + 'static>(stream: UnixStream, input: R, 
 
 /// `cull mcp [folder]`: serve this process's stdin/stdout, through the running app when there is one.
 pub fn run_stdio(folder: Option<&str>) -> Result<()> {
-    let stdin = std::io::stdin();
+    let stdin: std::io::Stdin = std::io::stdin();
     match connect_running() {
         Some(stream) => forward(stream, stdin.lock(), std::io::stdout()),
         None => serve_own_core(folder, stdin.lock(), std::io::stdout().lock()),

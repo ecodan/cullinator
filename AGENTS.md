@@ -170,7 +170,9 @@ The core owns all state and file access; front ends hold only a view.
   `cull serve` listen on, so `mcp` forwards to the app when it is open and owns a core when not.
 - `acp.rs` is the Agent Client Protocol client: `Settings::outside_agent` (a command line) makes
   `assistant/outside.rs` run the panel's turns through that agent, given our tools as an MCP server. It
-  offers no fs or terminal; only permission requests naming `cullinator` are approved. Tests use
+  offers no fs or terminal service and approves a permission request only when the title is exactly one of our tool
+  names and the kind is not execute/edit/delete/move/fetch (a title that merely mentions `cullinator` is declined). It is not a
+  sandbox: the agent's own permission mode governs what it does elsewhere. Tests use
   `tests/fixtures/fake_acp_agent.py`.
 - "In scope" is the filter of the most recent `query` (`Core::scope`). Change a tool's class only with the
   manual (`docs/manual/12-agents.md`) and the tests that pin it.

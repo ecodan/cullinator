@@ -1613,10 +1613,10 @@ fn allow_agents(core: &Arc<Core>) {
 fn agent_tools_are_classed_and_described() {
     let defs: Vec<agent::tools::ToolDef> = agent::tools::defs();
     let find = |n: &str| defs.iter().find(|d| d.name == n).unwrap_or_else(|| panic!("no tool {n}"));
-    for read in ["get_status", "get_scope", "list_photos", "get_photo", "read_help", "organize_plan", "organize_try", "organize_templates", "organize_status", "import_sources", "import_scan", "import_plan", "import_status"] {
+    for read in ["get_status", "get_scope", "list_photos", "get_photo", "read_help", "organize_plan", "organize_try", "organize_templates", "organize_status", "import_sources", "import_plan", "import_status"] {
         assert!(!find(read).changes, "{read} only reads");
     }
-    for change in ["open_folder", "set_marks", "set_stars", "organize_set_rules", "organize_run", "organize_cancel", "import_run", "import_cancel"] {
+    for change in ["open_folder", "set_marks", "set_stars", "organize_set_rules", "organize_run", "organize_cancel", "import_scan", "import_run", "import_cancel"] {
         assert!(find(change).changes, "{change} changes things");
     }
     assert!(defs.iter().all(|d| !d.description.is_empty() && d.schema["type"] == "object"));
@@ -1748,6 +1748,8 @@ fn an_agent_can_never_delete_for_good_or_overwrite() {
     let old: String = agent::tools::call(&core, "organize_run", &json!({ "rules": {}, "options": { "dumps": "permanent" }, "to_file": 0, "dumps": 1 })).unwrap_err();
     assert!(old.contains("Deleting for good"), "{old}");
     assert!(dir.path().join("p0.nef").exists());
+    let replace: String = agent::tools::call(&core, "organize_run", &json!({ "rules": { "lanes": { "keep": { "action": "folder", "folder": "kept" } } }, "options": { "on_conflict": "overwrite" }, "to_file": 0, "dumps": 0 })).unwrap_err();
+    assert!(replace.contains("Overwriting"), "{replace}");
     let dest = tempfile::tempdir().unwrap();
     let overwrite: String = agent::tools::call(&core, "import_run", &json!({ "options": { "dest": dest.path(), "on_conflict": "overwrite" } })).unwrap_err();
     assert!(overwrite.contains("Overwriting"), "{overwrite}");
@@ -1926,7 +1928,7 @@ fn fake_agent_command() -> String {
 
 fn start_fake(command: &str) -> Result<AcpSession, String> {
     let mcp: McpCommand = McpCommand { command: "/path/to/cullinator".into(), args: vec!["mcp".into()], home: Some("/tmp/h".into()) };
-    AcpSession::start(command, Path::new("/tmp"), &mcp).map_err(|e| format!("{e:#}"))
+    AcpSession::start(command, Path::new("/tmp"), &mcp, &AtomicBool::new(false)).map_err(|e| format!("{e:#}"))
 }
 
 fn prompt(session: &mut AcpSession, text: &str) -> (Result<String, String>, Vec<Update>) {
@@ -1958,6 +1960,28 @@ fn only_cullinators_own_tools_are_approved_and_everything_else_is_declined() {
     assert_eq!(reply.unwrap(), "ours:\"yes\";theirs:\"no\"");
     assert!(seen.iter().any(|u| matches!(u, Update::Tool(t) if t.contains("list_photos"))));
     assert!(seen.iter().any(|u| matches!(u, Update::Declined(t) if t.contains("rm -rf"))), "a declined request is shown to the person");
+}
+
+#[test]
+fn a_permission_request_that_merely_mentions_cullinator_is_declined() {
+    let mut s: AcpSession = start_fake(&fake_agent_command()).unwrap();
+    let (reply, seen) = prompt(&mut s, "spoof");
+    assert_eq!(reply.unwrap(), "a:\"no\";b:\"no\";c:\"no\";d:\"yes\"", "only the exact names of Cullinator's tools, and never an edit or command");
+    assert_eq!(seen.iter().filter(|u| matches!(u, Update::Declined(_))).count(), 3);
+}
+
+#[test]
+fn an_outside_agent_that_never_answers_is_given_up_on_and_stop_works_while_starting() {
+    let started: Instant = Instant::now();
+    let mcp: McpCommand = McpCommand { command: "x".into(), args: vec![], home: None };
+    let never: AtomicBool = AtomicBool::new(false);
+    let err: String = AcpSession::start_within("sleep 30", Path::new("/tmp"), &mcp, &never, Duration::from_millis(400)).err().map(|e| format!("{e:#}")).unwrap_or_default();
+    assert!(err.contains("did not answer"), "{err}");
+    assert!(started.elapsed() < Duration::from_secs(5));
+    let stop: AtomicBool = AtomicBool::new(true);
+    let started: Instant = Instant::now();
+    assert!(AcpSession::start_within("sleep 30", Path::new("/tmp"), &mcp, &stop, Duration::from_secs(20)).is_err());
+    assert!(started.elapsed() < Duration::from_secs(5), "Stop ends a start that is waiting");
 }
 
 #[test]
@@ -2052,4 +2076,45 @@ fn an_outside_agent_that_will_not_start_or_dies_is_reported_and_recovers() {
     // The next message starts the agent again.
     core.handle(Request::AssistantSend { text: "hello".into(), context: json!({}) }).unwrap();
     assert!(matches!(turn_events(&rx).last(), Some(cullinator_core::Event::AssistantDone { .. })));
+}
+
+#[test]
+fn looking_at_a_plan_or_a_card_does_not_change_what_the_person_has_on_screen() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    let mine: Value = json!({ "name": "mine", "lanes": { "keep": { "action": "folder", "folder": "kept" } } });
+    let mut s: cullinator_core::settings::Settings = serde_json::from_value(core.handle(Request::GetSettings).unwrap()["settings"].clone()).unwrap();
+    s.organize_draft = serde_json::from_value(mine.clone()).unwrap();
+    core.handle(Request::SaveSettings { settings: s }).unwrap();
+    let before: String = std::fs::read_to_string(cullinator_core::settings::settings_path()).unwrap();
+    agent::tools::call(&core, "organize_plan", &json!({ "rules": { "name": "theirs", "lanes": { "dump": { "action": "trash" } } } })).unwrap();
+    assert_eq!(std::fs::read_to_string(cullinator_core::settings::settings_path()).unwrap(), before, "a plan must not rewrite the person's saved rules or settings");
+    // Reading a card replaces the Import screen's scan, so it needs the switch.
+    let card = tempfile::tempdir().unwrap();
+    assert!(agent::tools::call(&core, "import_scan", &json!({ "source": card.path() })).unwrap_err().contains("switched off"));
+}
+
+#[test]
+fn the_switch_is_read_fresh_so_turning_it_off_stops_a_running_agent() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    allow_agents(&core);
+    agent::tools::call(&core, "set_marks", &json!({ "paths": ["p0.nef"], "mark": "keep" })).unwrap();
+    // Another process (the app) turns it off in the settings file; this core was loaded before.
+    let mut file: cullinator_core::settings::Settings = cullinator_core::settings::Settings::load();
+    file.agents_may_change = false;
+    file.save().unwrap();
+    assert!(agent::tools::call(&core, "set_marks", &json!({ "paths": ["p1.nef"], "mark": "keep" })).unwrap_err().contains("switched off"));
+}
+
+#[test]
+fn the_scope_remembers_the_grids_sort_and_starts_over_in_a_new_folder() {
+    let (_g, _home) = isolated();
+    let (_dir, core) = five_photo_shoot();
+    core.handle(Request::Query { filter: Filter { status: "keep".into(), ..Filter::default() }, sort: Sort::default() }).unwrap();
+    assert_eq!(agent::tools::call(&core, "get_scope", &json!({})).unwrap()["filter"]["status"], "keep");
+    let other = tempfile::tempdir().unwrap();
+    put(&other.path().join("z.nef"), &make_raw(&make_jpeg(64, 48), 1, "2025:01:01 10:00:00"));
+    open(&core, other.path());
+    assert_eq!(agent::tools::call(&core, "get_scope", &json!({})).unwrap()["filter"]["status"], "", "the old folder's filter does not follow");
 }

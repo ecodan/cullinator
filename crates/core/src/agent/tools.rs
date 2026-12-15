@@ -4,10 +4,13 @@
 //! person's Settings switch. Deleting for good and overwriting files are never offered.
 use crate::api::{Core, Request};
 use crate::events::Event;
-use crate::model::{Filter, Item, Mark, Sort};
-use crate::organize::{plan::{lanes_of, Options as OrganizeOptions}, rules::{Action, RuleSet}};
+use crate::import::plan::Conflict;
+use crate::model::{Filter, Item, Mark, Meta, Sort};
+use crate::shoot::Shoot;
+use crate::organize::{plan::{lanes_of, Options as OrganizeOptions}, rules::{Action, Lanes, RuleSet}};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Most photos one `list_photos` call returns.
 const MAX_ROWS: usize = 200;
@@ -46,7 +49,7 @@ pub fn defs() -> Vec<ToolDef> {
         "about": { "type": "string", "description": "words local recognition found in the photo" },
         "hidden": { "type": "string", "description": "leave_out (default), include or only" } } });
     let rules: Value = json!({ "type": "object", "description": "a filing rule set exactly as the Organize screen keeps it: {name, lanes:{keep,dump,skip,unmarked}} where a lane is {action: folder|rules|trash|leave, folder, rules:[...]}. read_help('05-organize') explains the lanes and rules." });
-    let options: Value = json!({ "type": "object", "description": "optional: {on_conflict: skip|keep_both|replace, text}" });
+    let options: Value = json!({ "type": "object", "description": "optional: {on_conflict: skip|keep_both, text}" });
     vec![
         t("get_status", "Which folder is open and how far its thumbnails and recognition have got.", false, json!({ "type": "object", "properties": {} })),
         t("get_scope", "The photos in scope: the filter the grid is showing right now (everything until a folder has been browsed), with how many photos match and the counts per mark.", false, json!({ "type": "object", "properties": {} })),
@@ -60,7 +63,7 @@ pub fn defs() -> Vec<ToolDef> {
         t("organize_plan", "The filing plan for the open folder under a rule set: counts per lane, folders, clashes. Nothing moves. Its `to_file` and `dumps` counts are what organize_run needs.", false, json!({ "type": "object", "properties": { "rules": rules, "options": options }, "required": ["rules"] })),
         t("organize_status", "Progress of a running Organize, or how the last one ended.", false, json!({ "type": "object", "properties": {} })),
         t("import_sources", "Cards that are plugged in (volumes with a DCIM folder).", false, json!({ "type": "object", "properties": {} })),
-        t("import_scan", "Read a card or folder once in the background. Nothing is written. Then poll import_status.", false, json!({ "type": "object", "properties": { "source": { "type": "string" } }, "required": ["source"] })),
+        t("import_scan", "Read a card or folder once in the background (it becomes the scan the Import screen shows). Nothing is written. Then poll import_status.", true, json!({ "type": "object", "properties": { "source": { "type": "string" } }, "required": ["source"] })),
         t("import_plan", "What an import would do with the scanned source: names, folders, duplicates. Nothing is written.", false, json!({ "type": "object", "properties": { "options": { "type": "object", "description": "{dest, also, pattern, subfolder, text, on_conflict: skip|keep_both, shifts, codes, creator, rights, copy_other, verify_source, manifest}; read_help('04-import')" }, "limit": { "type": "integer" }, "only": { "type": "string" } }, "required": ["options"] })),
         t("import_status", "Progress of a running scan or import, or how the last one ended.", false, json!({ "type": "object", "properties": {} })),
         t("open_folder", "Open a folder of photos (this changes what the person sees).", true, json!({ "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] })),
@@ -90,7 +93,7 @@ fn number(args: &Value, key: &str) -> Option<usize> {
 
 /// The photos an argument names, by path or id; an unknown one is named in the error.
 fn photo_ids(core: &Core, args: &Value) -> Result<Vec<u32>, String> {
-    let shoot = core.shoot().ok_or("no folder is open")?;
+    let shoot: Arc<Shoot> = core.shoot().ok_or("no folder is open")?;
     let items: Vec<Item> = shoot.items();
     let mut ids: Vec<u32> = Vec::new();
     for p in args.get("paths").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|v| v.as_str()) {
@@ -110,7 +113,7 @@ fn photo_ids(core: &Core, args: &Value) -> Result<Vec<u32>, String> {
 }
 
 fn row(i: &Item) -> Value {
-    let m = i.meta.as_ref();
+    let m: Option<&Meta> = i.meta.as_ref();
     json!({
         "id": i.id, "path": i.rel_path, "mark": Mark::as_str(i.mark), "stars": i.score, "kind": i.kind,
         "camera": m.and_then(|m| m.model.clone()), "captured": m.and_then(|m| m.captured.clone()), "hidden": i.hidden,
@@ -119,7 +122,7 @@ fn row(i: &Item) -> Value {
 
 /// Rules that would delete for good are never run or shown by an agent.
 fn refuse_delete(rules: &RuleSet, options: &OrganizeOptions) -> Result<(), String> {
-    let lanes = lanes_of(rules, options);
+    let lanes: Lanes = lanes_of(rules, options);
     if [&lanes.keep, &lanes.dump, &lanes.skip, &lanes.unmarked].iter().any(|l| l.action == Action::Delete) {
         return Err("Deleting for good is only for the person to choose. Use the trash action for dumps.".into());
     }
@@ -134,20 +137,21 @@ pub fn call(core: &Core, name: &str, args: &Value) -> Result<Value, String> {
     match name {
         "get_status" => core.handle(Request::Status),
         "get_scope" => {
-            let filter: Filter = core.scope();
-            let shoot = core.shoot().ok_or("no folder is open")?;
-            let (ids, counts) = shoot.query(&filter, &Sort::default());
-            Ok(json!({ "filter": filter, "photos_in_scope": ids.len(), "counts": counts }))
+            let (filter, sort): (Filter, Sort) = core.scope();
+            let shoot: Arc<Shoot> = core.shoot().ok_or("no folder is open")?;
+            let (ids, counts) = shoot.query(&filter, &sort);
+            Ok(json!({ "filter": filter, "sort": sort, "photos_in_scope": ids.len(), "counts": counts }))
         }
         "list_photos" => {
-            let shoot = core.shoot().ok_or("no folder is open")?;
+            let shoot: Arc<Shoot> = core.shoot().ok_or("no folder is open")?;
+            let scope: (Filter, Sort) = core.scope();
             let filter: Filter = match args.get("filter") {
                 Some(f) if !f.is_null() => serde_json::from_value(f.clone()).map_err(|e| format!("filter is not in the right shape: {e}"))?,
-                _ => core.scope(),
+                _ => scope.0.clone(),
             };
             let sort: Sort = match args.get("sort") {
                 Some(s) if !s.is_null() => serde_json::from_value(s.clone()).map_err(|e| format!("sort is not in the right shape: {e}"))?,
-                _ => Sort::default(),
+                _ => scope.1.clone(),
             };
             let (ids, counts) = shoot.query(&filter, &sort);
             let limit: usize = number(args, "limit").unwrap_or(DEFAULT_ROWS).clamp(1, MAX_ROWS);
@@ -158,7 +162,7 @@ pub fn call(core: &Core, name: &str, args: &Value) -> Result<Value, String> {
             Ok(json!({ "total": ids.len(), "offset": offset, "photos": page, "more": more, "counts": counts }))
         }
         "get_photo" => {
-            let shoot = core.shoot().ok_or("no folder is open")?;
+            let shoot: Arc<Shoot> = core.shoot().ok_or("no folder is open")?;
             let items: Vec<Item> = shoot.items();
             let item: &Item = match (text(args, "path"), args.get("id").and_then(|v| v.as_u64())) {
                 (Some(p), _) => items.iter().find(|i| i.rel_path == p && !i.gone).ok_or_else(|| format!("there is no photo at {p}; use the paths list_photos returns"))?,
@@ -181,7 +185,16 @@ pub fn call(core: &Core, name: &str, args: &Value) -> Result<Value, String> {
         "read_help" => crate::help::read(text(args, "query"), text(args, "id")).map(|body| json!({ "text": body })),
         "organize_templates" => core.handle(Request::OrganizeTemplates),
         "organize_try" => core.handle(request("organize_try", args)?),
-        "organize_plan" => core.handle(request("organize_plan", args)?),
+        "organize_plan" => {
+            // Worked out here, not through the screen's own request, which would also save these
+            // rules as the person's draft.
+            if let Request::OrganizePlan { rules, options } = request("organize_plan", args)? {
+                let shoot: Arc<Shoot> = core.shoot().ok_or("no folder is open")?;
+                Ok(crate::organize::plan_json(&crate::organize::plan::plan(&shoot, &rules, &options), 500))
+            } else {
+                Err("those arguments do not fit organize_plan".into())
+            }
+        }
         "organize_status" => core.handle(Request::OrganizeStatus),
         "import_sources" => core.handle(Request::ImportSources),
         "import_scan" => core.handle(request("import_scan", args)?),
@@ -212,13 +225,16 @@ pub fn call(core: &Core, name: &str, args: &Value) -> Result<Value, String> {
         "organize_run" => {
             if let Request::OrganizeRun { rules, options, .. } = request("organize_run", args)? {
                 refuse_delete(&rules, &options)?;
+                if options.on_conflict == Conflict::Overwrite {
+                    return Err("Overwriting files is only for the person to choose. Use skip or keep_both.".into());
+                }
             }
             core.handle(request("organize_run", args)?)
         }
         "organize_cancel" => core.handle(Request::OrganizeCancel),
         "import_run" => {
             if let Request::ImportRun { options } = request("import_run", args)? {
-                if options.on_conflict == crate::import::plan::Conflict::Overwrite {
+                if options.on_conflict == Conflict::Overwrite {
                     return Err("Overwriting files is only for the person to choose. Use skip or keep_both.".into());
                 }
             }
